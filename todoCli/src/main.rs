@@ -1,5 +1,6 @@
 pub mod actions;
 pub mod core;
+pub mod json_output;
 pub mod output;
 pub mod scanner;
 use crate::actions::*;
@@ -228,8 +229,13 @@ fn do_help(args: &[String]) {
 
 fn main() {
     let mut args: Vec<String> = env::args().collect();
+    let json_mode = find_arg_and_remove(&mut args, "-j", "--json").is_some();
 
     if args.len() < 2 {
+        if json_mode {
+            eprintln!("Error: No command provided. Run '{} help' for usage.", CMD_NAME);
+            std::process::exit(1);
+        }
         println!("Welcome to Max's custom todo cli!");
         println!("Version - {}\n", env!("CARGO_PKG_VERSION"));
         do_help(&args);
@@ -244,8 +250,12 @@ fn main() {
 
     if args.len() < 2 {
         if has_discover_cmd {
-            discover_cmd(&targets);
+            discover_cmd(&targets, json_mode);
             return;
+        }
+        if json_mode {
+            eprintln!("Error: No command provided. Run '{} help' for usage.", CMD_NAME);
+            std::process::exit(1);
         }
         println!("Welcome to Max's custom todo cli!");
         println!("Version - {}\n", env!("CARGO_PKG_VERSION"));
@@ -260,24 +270,43 @@ fn main() {
         "init" => {
             for target in &targets {
                 save_tasks(Vec::new(), &target.path);
-                println!("Created empty todo list at {}.", target.path.display());
+                if json_mode {
+                    println!(
+                        "{{\"status\":\"initialized\",\"path\":{}}}",
+                        serde_json::to_string(&target.path.to_string_lossy().replace('\\', "/")).unwrap()
+                    );
+                } else {
+                    println!("Created empty todo list at {}.", target.path.display());
+                }
             }
         }
-        "discover" => discover_cmd(&targets),
-        "new" => new_task(args, &targets),
-        "add" => add_tags(args, &targets),
-        "edit" => edit_task(args, &targets),
-        "attach" => attach_files(args, &targets),
-        "detach" => detach_files(args, &targets),
-        "remove" => remove_tags(args, &targets),
-        "list" => list_task(args, &targets),
-        "scan" => scan_tasks(args, &targets),
-        "import" => import_tasks(args, &targets),
-        "complete" => complete_task(args, &targets, true),
-        "undo" => complete_task(args, &targets, false),
-        "delete" => delete_task(args, &targets),
-        "clean" => clean_task(&targets),
-        "--version" => println!("Version - {}", env!("CARGO_PKG_VERSION")),
-        &_ => do_help(&args),
+        "discover" => discover_cmd(&targets, json_mode),
+        "new" => new_task(args, &targets, json_mode),
+        "add" => add_tags(args, &targets, json_mode),
+        "edit" => edit_task(args, &targets, json_mode),
+        "attach" => attach_files(args, &targets, json_mode),
+        "detach" => detach_files(args, &targets, json_mode),
+        "remove" => remove_tags(args, &targets, json_mode),
+        "list" => list_task(args, &targets, json_mode),
+        "scan" => scan_tasks(args, &targets, json_mode),
+        "import" => import_tasks(args, &targets, json_mode),
+        "complete" => complete_task(args, &targets, true, json_mode),
+        "undo" => complete_task(args, &targets, false, json_mode),
+        "delete" => delete_task(args, &targets, json_mode),
+        "clean" => clean_task(&targets, json_mode),
+        "--version" => {
+            if json_mode {
+                println!("{{\"version\":\"{}\"}}", env!("CARGO_PKG_VERSION"));
+            } else {
+                println!("Version - {}", env!("CARGO_PKG_VERSION"));
+            }
+        }
+        &_ => {
+            if json_mode {
+                eprintln!("Error: Unknown command '{}'. Run '{} help' for available commands.", args.get(1).map(|s| s.as_str()).unwrap_or(""), CMD_NAME);
+                std::process::exit(1);
+            }
+            do_help(&args);
+        }
     }
 }

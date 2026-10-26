@@ -190,9 +190,13 @@ pub fn format_task(id: usize, task: &Task, conf: &DisplayConfig) -> String {
     output
 }
 
-pub fn list_task(mut args: Vec<String>, targets: &[TodoTarget]) {
+pub fn list_task(mut args: Vec<String>, targets: &[TodoTarget], json_mode: bool) {
     if targets.is_empty() {
-        println!("No todo files found.");
+        if json_mode {
+            println!("[]");
+        } else {
+            println!("No todo files found.");
+        }
         return;
     }
     args.remove(0); // remove command name
@@ -201,8 +205,9 @@ pub fn list_task(mut args: Vec<String>, targets: &[TodoTarget]) {
     let query = config_query(&mut args);
     let raw = find_arg_and_remove(&mut args, "-r", "--raw").is_some();
 
-    let requested_page: usize = extract_flag_values(&mut args, "--page", "--page")
-        .pop()
+    let page_opt = extract_flag_values(&mut args, "--page", "--page").pop();
+    let requested_page: usize = page_opt
+        .as_ref()
         .and_then(|s| s.parse::<usize>().ok())
         .unwrap_or(1_usize)
         .saturating_sub(1);
@@ -213,7 +218,11 @@ pub fn list_task(mut args: Vec<String>, targets: &[TodoTarget]) {
         .filter_map(|arg| match arg.parse::<usize>() {
             Ok(num) => Some(num),
             Err(e) => {
-                println!("Arg '{}' could not be parsed into task number: {}", arg, e);
+                if !json_mode {
+                    println!("Arg '{}' could not be parsed into task number: {}", arg, e);
+                } else {
+                    eprintln!("Arg '{}' could not be parsed into task number: {}", arg, e);
+                }
                 None
             }
         })
@@ -223,6 +232,38 @@ pub fn list_task(mut args: Vec<String>, targets: &[TodoTarget]) {
         eprintln!(
             "Error: Cannot use task indices across multiple todo files. Use a single file with --path or use --query instead."
         );
+        return;
+    }
+
+    if json_mode {
+        let mut all_tasks = Vec::new();
+        for target in targets {
+            let visible_tasks = query_tasks(get_tasks(&target.path), query.clone(), exceptions.clone());
+            let path_str = target.path.to_string_lossy().replace('\\', "/");
+            let include_path = targets.len() > 1 || target.is_personal;
+            for (original_index, task) in visible_tasks {
+                all_tasks.push(crate::json_output::TaskJson {
+                    id: original_index,
+                    text: task.text,
+                    completed: task.completed,
+                    tags: task.tags,
+                    files: task.files,
+                    path: if include_path { Some(path_str.clone()) } else { None },
+                });
+            }
+        }
+        if page_opt.is_some() {
+            let len = all_tasks.len();
+            let start = requested_page * PAGE_LENGTH;
+            if start < len {
+                let end = cmp::min(start + PAGE_LENGTH, len);
+                crate::json_output::print_json(&all_tasks[start..end]);
+            } else {
+                crate::json_output::print_json::<[crate::json_output::TaskJson]>(&[]);
+            }
+        } else {
+            crate::json_output::print_json(&all_tasks);
+        }
         return;
     }
 

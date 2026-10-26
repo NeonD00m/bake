@@ -1,5 +1,7 @@
+pub mod adapters;
 mod detector;
 mod server;
+pub mod tools;
 mod transport;
 
 use detector::SuiteDetector;

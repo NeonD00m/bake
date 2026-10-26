@@ -115,9 +115,13 @@ fn scan_path(target_path: &Path, found: &mut Vec<ScannedTodo>, path: &Path) {
     }
 }
 
-pub fn scan_tasks(args: Vec<String>, targets: &[TodoTarget]) {
+pub fn scan_tasks(args: Vec<String>, targets: &[TodoTarget], json_mode: bool) {
     if targets.is_empty() {
-        println!("No todo files found.");
+        if json_mode {
+            println!("[]");
+        } else {
+            println!("No todo files found.");
+        }
         return;
     }
 
@@ -126,14 +130,31 @@ pub fn scan_tasks(args: Vec<String>, targets: &[TodoTarget]) {
 
     if args.len() > 2 {
         // User provided specific files or directories: `todo scan src/main.rs tests/`
-        println!("Scanning specified target(s)...");
+        if !json_mode {
+            println!("Scanning specified target(s)...");
+        }
         for path_str in &args[2..] {
             scan_path(Path::new(path_str), &mut found_todos, primary_path);
         }
     } else {
         // Default to current directory if no args given: `todo scan`
-        println!("Scanning current project directory...");
+        if !json_mode {
+            println!("Scanning current project directory...");
+        }
         scan_path(Path::new("."), &mut found_todos, primary_path);
+    }
+
+    if json_mode {
+        let results: Vec<crate::json_output::ScanJson> = found_todos
+            .into_iter()
+            .map(|item| crate::json_output::ScanJson {
+                file: item.file_path,
+                line: item.line_number,
+                comment: item.text,
+            })
+            .collect();
+        crate::json_output::print_json(&results);
+        return;
     }
 
     if found_todos.is_empty() {
@@ -203,26 +224,39 @@ pub fn scan_tasks(args: Vec<String>, targets: &[TodoTarget]) {
     }
 }
 
-pub fn import_tasks(args: Vec<String>, targets: &[TodoTarget]) {
+pub fn import_tasks(mut args: Vec<String>, targets: &[TodoTarget], json_mode: bool) {
     if targets.is_empty() {
-        println!("No todo files found.");
+        if json_mode {
+            println!("[]");
+        } else {
+            println!("No todo files found.");
+        }
         return;
     }
 
+    let apply = find_arg_and_remove(&mut args, "--apply", "--apply").is_some();
     let primary_path = &targets[0].path;
     let mut found_todos = Vec::new();
 
     for path_str in &args[2..] {
         let p = Path::new(path_str);
         if !p.exists() {
-            println!("Warning: Path '{}' does not exist. Skipping.", p.display());
+            if json_mode {
+                eprintln!("Warning: Path '{}' does not exist. Skipping.", p.display());
+            } else {
+                println!("Warning: Path '{}' does not exist. Skipping.", p.display());
+            }
             continue;
         }
 
         let file = match fs::File::open(p) {
             Ok(f) => f,
             Err(e) => {
-                println!("Couldn't open file: {}", e);
+                if json_mode {
+                    eprintln!("Couldn't open file: {}", e);
+                } else {
+                    println!("Couldn't open file: {}", e);
+                }
                 continue;
             }
         };
@@ -246,7 +280,11 @@ pub fn import_tasks(args: Vec<String>, targets: &[TodoTarget]) {
             let text = match trimmed.split_once("] ").map(|s| s.1.trim().to_string()) {
                 Some(s) => s,
                 None => {
-                    println!("Warning: Malformed task line: '{}'. Skipping.", trimmed);
+                    if json_mode {
+                        eprintln!("Warning: Malformed task line: '{}'. Skipping.", trimmed);
+                    } else {
+                        println!("Warning: Malformed task line: '{}'. Skipping.", trimmed);
+                    }
                     continue;
                 }
             };
@@ -257,6 +295,34 @@ pub fn import_tasks(args: Vec<String>, targets: &[TodoTarget]) {
                 complete,
             });
         }
+    }
+
+    if json_mode {
+        if apply && !found_todos.is_empty() {
+            let mut tasks = get_tasks(primary_path);
+            for item in &found_todos {
+                let exists = tasks.iter().any(|t| t.text == item.text);
+                if !exists {
+                    tasks.push(Task {
+                        text: item.text.clone(),
+                        completed: item.complete,
+                        tags: vec!["markdown-import".to_string()],
+                        files: vec![item.file_path.clone()],
+                    });
+                }
+            }
+            save_tasks(tasks, primary_path);
+        }
+        let results: Vec<crate::json_output::ImportJson> = found_todos
+            .into_iter()
+            .map(|item| crate::json_output::ImportJson {
+                file: item.file_path,
+                text: item.text,
+                completed: item.complete,
+            })
+            .collect();
+        crate::json_output::print_json(&results);
+        return;
     }
 
     if found_todos.is_empty() {

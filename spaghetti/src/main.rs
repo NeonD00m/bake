@@ -152,6 +152,8 @@ fn main() {
         if cmd == "diag" {
             let g = graph.as_ref().unwrap();
             println!("{}", mcp::McpApi::diag_json(g, &config));
+        } else if cmd == "loc" {
+            println!("{}", mcp::McpApi::loc_json(&scan_result.files, flat, limit));
         } else {
             println!("{}", mcp::McpApi::tree_json(&scan_result, graph.as_ref()));
         }

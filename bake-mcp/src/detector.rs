@@ -38,29 +38,40 @@ impl SuiteDetector {
             }
         }
 
-        // 2. Check PATH using the `which` crate
-        if let Ok(p) = which::which(name) {
-            return Some(p);
+        let exe_name = if cfg!(windows) {
+            format!("{}.exe", name)
+        } else {
+            name.to_string()
+        };
+
+        // 2. Check executable directory and ancestor workspace directories
+        let mut search_roots = Vec::new();
+        if let Ok(curr_dir) = std::env::current_dir() {
+            let mut curr = Some(curr_dir.as_path());
+            while let Some(dir) = curr {
+                search_roots.push(dir.to_path_buf());
+                curr = dir.parent();
+            }
+        }
+        if let Ok(curr_exe) = std::env::current_exe() {
+            let mut curr = curr_exe.parent();
+            while let Some(dir) = curr {
+                search_roots.push(dir.to_path_buf());
+                curr = dir.parent();
+            }
         }
 
-        // 3. Check workspace sibling target directories
-        if let Ok(curr_dir) = std::env::current_dir() {
-            let exe_name = if cfg!(windows) {
-                format!("{}.exe", name)
-            } else {
-                name.to_string()
-            };
-
+        for root in search_roots {
             let candidates = [
-                // Cargo target from workspace root
-                curr_dir.join("../target/release").join(&exe_name),
-                curr_dir.join("../target/debug").join(&exe_name),
-                // Tool-specific local target
-                curr_dir.join(format!("../{}/target/release", name)).join(&exe_name),
-                curr_dir.join(format!("../{}/target/debug", name)).join(&exe_name),
-                // todoCli special directory name
-                curr_dir.join("../todoCli/target/release").join(&exe_name),
-                curr_dir.join("../todoCli/target/debug").join(&exe_name),
+                root.join(&exe_name),
+                root.join("target/debug").join(&exe_name),
+                root.join("target/release").join(&exe_name),
+                root.join(format!("{}/target/debug", name)).join(&exe_name),
+                root.join(format!("{}/target/release", name)).join(&exe_name),
+                root.join("todoCli/target/debug").join(&exe_name),
+                root.join("todoCli/target/release").join(&exe_name),
+                root.join("palmtree/target/debug").join(&exe_name),
+                root.join("palmtree/target/release").join(&exe_name),
             ];
 
             for candidate in candidates {
@@ -68,6 +79,11 @@ impl SuiteDetector {
                     return Some(candidate);
                 }
             }
+        }
+
+        // 3. Check PATH using the `which` crate
+        if let Ok(p) = which::which(name) {
+            return Some(p);
         }
 
         None

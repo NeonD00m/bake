@@ -57,4 +57,29 @@ impl McpApi {
             "warnings": diags_json,
         }).to_string()
     }
+
+    pub fn loc_json(files: &[crate::core::types::FileNode], _flat: bool, limit: Option<usize>) -> String {
+        let mut sorted_files: Vec<&crate::core::types::FileNode> = files.iter().collect();
+        sorted_files.sort_by(|a, b| b.metrics.sloc.cmp(&a.metrics.sloc));
+
+        let total_sloc: usize = files.iter().map(|f| f.metrics.sloc).sum();
+        let take_count = limit.unwrap_or(sorted_files.len());
+
+        let files_json: Vec<_> = sorted_files
+            .into_iter()
+            .take(take_count)
+            .map(|f| {
+                json!({
+                    "rel_path": f.rel_path.to_string_lossy().replace('\\', "/"),
+                    "language": f.language.name(),
+                    "sloc": f.metrics.sloc,
+                })
+            })
+            .collect();
+
+        json!({
+            "total_sloc": total_sloc,
+            "files": files_json,
+        }).to_string()
+    }
 }
