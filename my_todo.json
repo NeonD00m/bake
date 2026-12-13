@@ -8,7 +8,7 @@
     "files": []
   },
   {
-    "text": "the search command, the one you just used, searches all the tasks for tasks with all the **tags** you add to the query (just 'intro' in our case)",
+    "text": "the --tag flag filters the list to tasks with that tag (just 'intro' in our case). repeat it to require more than one tag.",
     "completed": false,
     "tags": [
       "intro"
@@ -16,7 +16,7 @@
     "files": []
   },
   {
-    "text": "view all pending items with 'todo list' (use 'todo help <cmd>' to learn about flags and args!)",
+    "text": "view pending items with 'todo list --incomplete-only' (use 'todo help <cmd>' to learn about flags and args!)",
     "completed": false,
     "tags": [
       "intro"
@@ -24,7 +24,7 @@
     "files": []
   },
   {
-    "text": "mark a task complete with the task number: 'todo complete 4' (or mark uncompleted with 'todo undo')",
+    "text": "mark a task complete with the task number: 'todo complete 3' (or mark it incomplete again with 'todo undo 3')",
     "completed": false,
     "tags": [
       "intro"
@@ -32,7 +32,7 @@
     "files": []
   },
   {
-    "text": "edit this task with 'todo edit 5'",
+    "text": "edit this task with 'todo edit 4'",
     "completed": false,
     "tags": [
       "intro"
@@ -40,7 +40,7 @@
     "files": []
   },
   {
-    "text": "attach files to tasks (like shown on 7) with `todo attach` or detach like my ex with `todo detach` (no hate)",
+    "text": "attach files to tasks (like shown on 6) with `todo attach` or detach like my ex with `todo detach` (no hate)",
     "completed": false,
     "tags": [
       "intro"
@@ -48,17 +48,17 @@
     "files": []
   },
   {
-    "text": "install palmtree with 'cargo install --path ./pomodoro'",
+    "text": "install palmtree with 'cargo install --locked --path palmtree' from the repo root",
     "completed": false,
     "tags": [
       "intro"
     ],
     "files": [
-      "pomodoro\\Cargo.toml"
+      "palmtree/Cargo.toml"
     ]
   },
   {
-    "text": "now use 'palmtree start <your next task>' to get back to work :) (or use the 'help' commands to learn more)",
+    "text": "now use 'palmtree start \"your next task\"' to get back to work :) (or use the 'help' commands to learn more)",
     "completed": false,
     "tags": [
       "intro"

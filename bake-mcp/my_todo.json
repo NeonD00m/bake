@@ -145,5 +145,116 @@
     "files": [
       "src\\main.rs"
     ]
+  },
+  {
+    "text": "commit pending version bumps (double check features and mcp integration)",
+    "completed": false,
+    "tags": [],
+    "files": [
+      "\\\\?\\C:\\Users\\neonf\\Documents\\Github\\rust_practice\\butternut\\Cargo.toml",
+      "\\\\?\\C:\\Users\\neonf\\Documents\\Github\\rust_practice\\palmtree\\Cargo.toml",
+      "\\\\?\\C:\\Users\\neonf\\Documents\\Github\\rust_practice\\spaghetti\\Cargo.toml",
+      "\\\\?\\C:\\Users\\neonf\\Documents\\Github\\rust_practice\\todoCli\\Cargo.toml",
+      "\\\\?\\C:\\Users\\neonf\\Documents\\Github\\rust_practice\\README.md"
+    ]
+  },
+  {
+    "text": "add per-crate READMEs for todoCli, palmtree, butternut, and bake-mcp",
+    "completed": false,
+    "tags": [],
+    "files": [
+      "\\\\?\\C:\\Users\\neonf\\Documents\\Github\\rust_practice\\README.md",
+      "\\\\?\\C:\\Users\\neonf\\Documents\\Github\\rust_practice\\spaghetti\\README.md",
+      "\\\\?\\C:\\Users\\neonf\\Documents\\Github\\rust_practice\\todoCli\\Cargo.toml",
+      "\\\\?\\C:\\Users\\neonf\\Documents\\Github\\rust_practice\\palmtree\\Cargo.toml",
+      "\\\\?\\C:\\Users\\neonf\\Documents\\Github\\rust_practice\\butternut\\Cargo.toml",
+      "Cargo.toml"
+    ]
+  },
+  {
+    "text": "cleanup dev paths and stale references",
+    "completed": false,
+    "tags": [
+      "priority"
+    ],
+    "files": [
+      "test_mcp.py",
+      "my_todo.json",
+      "\\\\?\\C:\\Users\\neonf\\Documents\\Github\\rust_practice\\my_todo.json",
+      "\\\\?\\C:\\Users\\neonf\\Documents\\Github\\rust_practice\\AGENTS.md"
+    ]
+  },
+  {
+    "text": "add root Cargo.toml workspace",
+    "completed": false,
+    "tags": [
+      "priority"
+    ],
+    "files": [
+      "\\\\?\\C:\\Users\\neonf\\Documents\\Github\\rust_practice\\todoCli\\Cargo.toml",
+      "\\\\?\\C:\\Users\\neonf\\Documents\\Github\\rust_practice\\palmtree\\Cargo.toml",
+      "\\\\?\\C:\\Users\\neonf\\Documents\\Github\\rust_practice\\spaghetti\\Cargo.toml",
+      "\\\\?\\C:\\Users\\neonf\\Documents\\Github\\rust_practice\\butternut\\Cargo.toml",
+      "Cargo.toml",
+      "\\\\?\\C:\\Users\\neonf\\Documents\\Github\\rust_practice\\.gitignore"
+    ]
+  },
+  {
+    "text": "write MCP installation & setup guide (wait for double check and Quizzy MCP guide example)",
+    "completed": false,
+    "tags": [],
+    "files": [
+      "MCP_PLAN.md",
+      "src\\main.rs",
+      "src\\detector.rs",
+      "Cargo.toml"
+    ]
+  },
+  {
+    "text": "fix butternut_repo_activity default all_authors=true overriding me/author filters when all_authors is omitted",
+    "completed": false,
+    "tags": [
+      "bug",
+      "priority"
+    ],
+    "files": [
+      "src\\server.rs",
+      "src\\adapters\\butternut.rs",
+      "\\\\?\\C:\\Users\\neonf\\Documents\\Github\\rust_practice\\butternut\\src\\main.rs"
+    ]
+  },
+  {
+    "text": "fix palm_get_presets tool description from Flow 90/20 to Flow 90/10 to match Config::FLOW",
+    "completed": false,
+    "tags": [
+      "bug"
+    ],
+    "files": [
+      "src\\server.rs",
+      "\\\\?\\C:\\Users\\neonf\\Documents\\Github\\rust_practice\\palmtree\\src\\main.rs"
+    ]
+  },
+  {
+    "text": "fix 5 clippy too_many_arguments warnings in bake-mcp adapter methods (use request structs or option structs)",
+    "completed": false,
+    "tags": [
+      "clippy"
+    ],
+    "files": [
+      "src\\adapters\\butternut.rs",
+      "src\\adapters\\spaghetti.rs",
+      "src\\adapters\\todo.rs"
+    ]
+  },
+  {
+    "text": "respect flat=false language grouping in spaghetti loc --json (McpApi::loc_json currently ignores _flat)",
+    "completed": false,
+    "tags": [
+      "mcp-integration"
+    ],
+    "files": [
+      "\\\\?\\C:\\Users\\neonf\\Documents\\Github\\rust_practice\\spaghetti\\src\\mcp.rs",
+      "src\\adapters\\spaghetti.rs"
+    ]
   }
 ]

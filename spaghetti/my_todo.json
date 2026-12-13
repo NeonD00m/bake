@@ -45,5 +45,25 @@
       "src/scanner/mod.rs",
       "src/main.rs"
     ]
+  },
+  {
+    "text": "fix clippy warnings across spaghetti (collapsible_if, manual_strip, unnecessary_sort_by, upper_case_acronyms, too_many_arguments, etc.)",
+    "completed": false,
+    "tags": [
+      "clippy"
+    ],
+    "files": [
+      "src\\core\\types.rs",
+      "src\\main.rs",
+      "src\\graph\\cycles.rs",
+      "src\\render\\tree.rs",
+      "src\\scanner\\symbols.rs"
+    ]
+  },
+  {
+    "text": "why is config var unused in all the render::tree functions?",
+    "completed": false,
+    "tags": [],
+    "files": []
   }
 ]

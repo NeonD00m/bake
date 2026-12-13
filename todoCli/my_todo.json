@@ -65,5 +65,26 @@
       "v0.9.0"
     ],
     "files": []
+  },
+  {
+    "text": "fix 3 clippy collapsible_if warnings in todoCli",
+    "completed": false,
+    "tags": [
+      "clippy"
+    ],
+    "files": [
+      "src\\actions.rs",
+      "src\\core.rs"
+    ]
+  },
+  {
+    "text": "use atomic temp-file + rename in save_tasks to prevent truncating my_todo.json on disk-full write errors",
+    "completed": false,
+    "tags": [
+      "bug"
+    ],
+    "files": [
+      "src\\core.rs"
+    ]
   }
 ]

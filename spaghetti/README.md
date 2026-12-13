@@ -1,19 +1,52 @@
-# spaghetti 🍝
+# spaghetti
 
-Fast, zero-bloat codebase cartographer, dependency tree mapper, and architectural onboarding tool for the terminal.
+Explore a codebase through file trees, local import graphs, symbol outlines,
+and rankings by source lines of code.
 
-Part of the [`bake`](../) lightweight CLI productivity suite alongside `todo` and `palmtree`.
+## Install
 
----
+With Rust and Cargo installed, run this from the [Bake checkout](../README.md#install).
 
-## Documentation
+```sh
+cargo install --locked --path spaghetti
+spaghetti --version
+```
 
-- **[Architecture & Implementation Plan (PLAN.md)](PLAN.md)**: Detailed technical specifications, multi-language import scanner, graph cycle-breaking algorithms (Tarjan's SCC & 3-color DFS), CLI syntax, diagnostics metrics, and MCP integration.
+## Explore a project
 
-## Key Capabilities
+```sh
+spaghetti tree . --loc --outline
+spaghetti tree . --dep --short
+spaghetti loc . --flat --limit 10
+spaghetti print . --lang rust
+```
 
-- **Zero-Bloat Startup:** Instantaneous execution with minimal dependencies (`crossterm`, `serde`).
-- **Multi-Language Import Scanning:** C/C++, Python, JavaScript/TypeScript (.ts, .mjs), Lua/Luau, and Rust.
-- **Cycle-Resilient Trees:** Automatically discovers canonical entrypoint roots and handles circular dependencies with cycle back-edge annotations.
-- **Onboarding Symbol Inspector:** Rapidly extracts structs, classes, interfaces, traits, and functions so newcomers understand where things are defined.
-- **UNIX Pipeable:** Clean `--raw` text output designed to pipe directly into `todo` and `palmtree`, plus structured `--json` for AI agents via `bake-mcp`.
+`tree` shows the file layout. Add `--dep` for local import relationships,
+including cycle annotations. `loc` ranks files by size, grouped by language
+unless you pass `--flat`. `print` writes one file path per line.
+
+Use `--lang` or `--ext` to filter the scan, `--include` to add extensions
+such as `proto`, and `--depth` to limit recursion. The scanner respects
+`.gitignore` by default. Use `--no-ignore` to bypass those rules.
+
+Import mapping covers C/C++, Python, JavaScript/TypeScript, Lua/Luau, Rust,
+Go, PHP, and HTML/CSS. File listings and line counts cover additional
+languages listed in `spaghetti --help`.
+
+## Run diagnostics
+
+```sh
+spaghetti diag . -Wall
+spaghetti diag . -Wall -Werror --no-color
+spaghetti diag . -Wall --json
+```
+
+The checks flag files with no detected incoming imports, import cycles,
+large files, and low doc-comment ratios. Enable all checks with `-Wall`.
+Use `--god-loc` and `--doc-ratio` to adjust the size and comment thresholds.
+In terminal output mode, `-Werror` exits with a failure status when the
+checks report warnings.
+
+Use `--json` for structured output and `--raw` for plain-text output.
+See the [architecture plan](PLAN.md) and [language extension guide](ADDING_LANGUAGES.md)
+for implementation details.
