@@ -311,7 +311,7 @@ fn build_month_header(weeks: &[WeekData]) -> String {
     let mut placements: Vec<MonthPlacement> = Vec::new();
     let mut prev_month = 0;
 
-    for c in 0..cols {
+    for (c, _) in weeks.iter().enumerate().take(cols) {
         let first_day = (0..7).find_map(|r| weeks[c].days[r].as_ref().map(|d| &d.date));
 
         if let Some(date_str) = first_day
@@ -662,7 +662,9 @@ fn fetch_git_repo_contributions(
     };
 
     let since_str = active_start.format("%Y-%m-%d").to_string();
-    let until_str = (active_end + Duration::days(1)).format("%Y-%m-%d").to_string();
+    let until_str = (active_end + Duration::days(1))
+        .format("%Y-%m-%d")
+        .to_string();
 
     let mut git_cmd = Command::new("git");
     git_cmd
@@ -734,10 +736,7 @@ fn fetch_git_repo_contributions(
     let repo_name = repo_path
         .canonicalize()
         .ok()
-        .and_then(|p| {
-            p.file_name()
-                .map(|n| n.to_string_lossy().to_string())
-        })
+        .and_then(|p| p.file_name().map(|n| n.to_string_lossy().to_string()))
         .unwrap_or_else(|| repo_path.display().to_string());
 
     let display_title = if let Some(auth) = author {
@@ -815,13 +814,16 @@ fn parse_iso_date(s: &str) -> Result<NaiveDate, String> {
 fn parse_args() -> Result<(Mode, bool), String> {
     let args: Vec<String> = env::args().skip(1).collect();
     if args.is_empty() {
-        return Ok((Mode::GitHub {
-            user: None,
-            start_date: None,
-            end_date: None,
-            explicit_weeks: None,
-            timeframe_desc: "in the last 52 weeks".to_string(),
-        }, false));
+        return Ok((
+            Mode::GitHub {
+                user: None,
+                start_date: None,
+                end_date: None,
+                explicit_weeks: None,
+                timeframe_desc: "in the last 52 weeks".to_string(),
+            },
+            false,
+        ));
     }
 
     let mut i = 0;
@@ -906,9 +908,9 @@ fn parse_args() -> Result<(Mode, bool), String> {
                 if i >= args.len() {
                     return Err("Missing argument for --weeks".to_string());
                 }
-                let w = args[i]
-                    .parse::<usize>()
-                    .map_err(|_| format!("Invalid weeks '{}': must be a positive integer", args[i]))?;
+                let w = args[i].parse::<usize>().map_err(|_| {
+                    format!("Invalid weeks '{}': must be a positive integer", args[i])
+                })?;
                 explicit_weeks = Some(w);
             }
             arg if arg.starts_with('-') => {
@@ -961,14 +963,17 @@ fn parse_args() -> Result<(Mode, bool), String> {
         } else {
             explicit_author.or(explicit_user)
         };
-        return Ok((Mode::Repo {
-            path: p,
-            author,
-            start_date: since_date,
-            end_date: until_date,
-            explicit_weeks,
-            timeframe_desc,
-        }, json_mode));
+        return Ok((
+            Mode::Repo {
+                path: p,
+                author,
+                start_date: since_date,
+                end_date: until_date,
+                explicit_weeks,
+                timeframe_desc,
+            },
+            json_mode,
+        ));
     }
 
     let mode = if let Some(pos) = positional {
@@ -1087,9 +1092,12 @@ fn main() {
                 } else {
                     &grid.weeks[..]
                 };
-                let json_weeks: Vec<WeekJson> = slice_weeks.iter().map(|w| WeekJson {
-                    days: w.days.iter().flatten().cloned().collect(),
-                }).collect();
+                let json_weeks: Vec<WeekJson> = slice_weeks
+                    .iter()
+                    .map(|w| WeekJson {
+                        days: w.days.iter().flatten().cloned().collect(),
+                    })
+                    .collect();
                 let output = ButternutOutputJson {
                     source: if is_repo { "repo" } else { "github" },
                     title_label: grid.title_label,
@@ -1268,7 +1276,12 @@ mod tests {
                     count: 1,
                     level: 1,
                 }),
-                None, None, None, None, None, None,
+                None,
+                None,
+                None,
+                None,
+                None,
+                None,
             ],
         });
         for _ in 1..=4 {
@@ -1279,15 +1292,26 @@ mod tests {
                         count: 1,
                         level: 1,
                     }),
-                    None, None, None, None, None, None,
+                    None,
+                    None,
+                    None,
+                    None,
+                    None,
+                    None,
                 ],
             });
         }
 
         let header = build_month_header(&weeks);
         // "Oct" must NOT appear as "Oc" or collide with "Nov"
-        assert!(!header.contains("OcNov"), "Header contained collided 'OcNov'");
-        assert!(!header.starts_with("Oc"), "Header started with incomplete 'Oc'");
+        assert!(
+            !header.contains("OcNov"),
+            "Header contained collided 'OcNov'"
+        );
+        assert!(
+            !header.starts_with("Oc"),
+            "Header started with incomplete 'Oc'"
+        );
         assert!(header.contains("Nov"), "Header must contain full 'Nov'");
     }
 }

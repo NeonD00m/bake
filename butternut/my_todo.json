@@ -31,7 +31,7 @@
   },
   {
     "text": "fix clippy needless_range_loop warning in build_month_header",
-    "completed": false,
+    "completed": true,
     "tags": [
       "clippy"
     ],
