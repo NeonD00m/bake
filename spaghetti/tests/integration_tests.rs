@@ -1,11 +1,11 @@
 #[cfg(test)]
 mod tests {
-    use std::path::PathBuf;
-    use spaghetti::core::types::{CodeMetrics, Language, SymbolKind, FileNode};
+    use spaghetti::core::types::{CodeMetrics, FileNode, Language, SymbolKind};
+    use spaghetti::graph::cycles::CycleDetector;
+    use spaghetti::graph::dependency::DependencyGraph;
     use spaghetti::scanner::loc::count_lines;
     use spaghetti::scanner::symbols::extract_symbols;
-    use spaghetti::graph::dependency::DependencyGraph;
-    use spaghetti::graph::cycles::CycleDetector;
+    use std::{path::PathBuf, process::Command};
 
     #[test]
     fn test_loc_counter_rust() {
@@ -31,13 +31,13 @@ mod tests {
 
         // HTML
         let html_code = "<!-- comment -->\n<div>Hello</div>";
-        let html_metrics = count_lines(html_code, Language::HTML);
+        let html_metrics = count_lines(html_code, Language::Html);
         assert_eq!(html_metrics.comments, 1);
         assert_eq!(html_metrics.sloc, 1);
 
         // PHP
         let php_code = "<?php\n// comment\n# hash comment\n/* block */\necho 'hi';";
-        let php_metrics = count_lines(php_code, Language::PHP);
+        let php_metrics = count_lines(php_code, Language::Php);
         assert_eq!(php_metrics.comments, 3);
         assert_eq!(php_metrics.sloc, 2);
     }
@@ -98,13 +98,47 @@ mod tests {
         assert!(config.is_custom_ext("PROTO"));
         assert!(!config.is_custom_ext("graphql"));
 
-        assert_eq!(Language::from_extension("php"), Some(Language::PHP));
+        assert_eq!(Language::from_extension("php"), Some(Language::Php));
         assert_eq!(Language::from_extension("hs"), Some(Language::Haskell));
-        assert_eq!(Language::from_extension("html"), Some(Language::HTML));
-        assert_eq!(Language::from_extension("css"), Some(Language::CSS));
+        assert_eq!(Language::from_extension("html"), Some(Language::Html));
+        assert_eq!(Language::from_extension("css"), Some(Language::Css));
         assert_eq!(Language::from_extension("go"), Some(Language::Go));
         assert_eq!(Language::from_extension("cs"), Some(Language::CSharp));
         assert_eq!(Language::from_extension("proto"), None);
+    }
+
+    #[test]
+    fn test_tree_color_flags_keep_the_plain_layout() {
+        let root = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("src");
+        for tree_flags in [vec![], vec!["--dep"]] {
+            let run = |color_flags: &[&str]| {
+                let output = Command::new(env!("CARGO_BIN_EXE_spaghetti"))
+                    .arg("tree")
+                    .arg(&root)
+                    .args(["--loc", "--outline"])
+                    .args(&tree_flags)
+                    .args(color_flags)
+                    .env("NO_COLOR", "1")
+                    .env_remove("TERM")
+                    .output()
+                    .unwrap();
+                assert!(output.status.success(), "{:?}", output.stderr);
+                String::from_utf8(output.stdout).unwrap()
+            };
+
+            let plain = run(&[]);
+            assert!(!plain.contains('\x1b'));
+            assert_eq!(run(&["--no-color", "--color-distinct"]), plain);
+
+            let colored = run(&["--color-distinct"]);
+            assert!(colored.contains("\x1b[38;5;"));
+            let mut chunks = colored.split("\x1b[");
+            let mut stripped = chunks.next().unwrap().to_owned();
+            for chunk in chunks {
+                stripped.push_str(chunk.split_once('m').unwrap().1);
+            }
+            assert_eq!(stripped, plain);
+        }
     }
 
     #[test]
@@ -139,6 +173,9 @@ mod tests {
 
         let graph = DependencyGraph::build(vec![node_a, node_b]);
         let detector = CycleDetector::find_cycles(&graph);
-        assert!(!detector.cycles.is_empty(), "Should detect cycle between a and b");
+        assert!(
+            !detector.cycles.is_empty(),
+            "Should detect cycle between a and b"
+        );
     }
 }

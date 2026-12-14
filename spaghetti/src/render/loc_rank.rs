@@ -1,7 +1,7 @@
-use std::collections::BTreeMap;
+use super::columns::format_with_commas;
 use crate::core::config::Config;
 use crate::core::types::FileNode;
-use super::columns::format_with_commas;
+use std::collections::BTreeMap;
 
 pub fn render_loc_rank(
     files: &[FileNode],
@@ -28,10 +28,7 @@ fn render_grouped_loc(files: &[FileNode], outline: bool, limit: Option<usize>) {
     let mut total_types = 0;
 
     for file in files {
-        by_lang
-            .entry(file.language.name())
-            .or_default()
-            .push(file);
+        by_lang.entry(file.language.name()).or_default().push(file);
         total_sloc += file.metrics.sloc;
         total_types += file.symbols.len();
     }
@@ -45,7 +42,7 @@ fn render_grouped_loc(files: &[FileNode], outline: bool, limit: Option<usize>) {
     });
 
     for (lang_name, mut group_files) in lang_groups {
-        group_files.sort_by(|a, b| b.metrics.sloc.cmp(&a.metrics.sloc));
+        group_files.sort_by_key(|f| std::cmp::Reverse(f.metrics.sloc));
         let group_sloc: usize = group_files.iter().map(|f| f.metrics.sloc).sum();
 
         println!(
@@ -58,7 +55,11 @@ fn render_grouped_loc(files: &[FileNode], outline: bool, limit: Option<usize>) {
         let take_count = limit.unwrap_or(group_files.len());
         for file in group_files.into_iter().take(take_count) {
             let path_str = file.rel_path.to_string_lossy().replace('\\', "/");
-            println!("    {:<35} {:>7} loc", path_str, format_with_commas(file.metrics.sloc));
+            println!(
+                "    {:<35} {:>7} loc",
+                path_str,
+                format_with_commas(file.metrics.sloc)
+            );
 
             if outline && !file.symbols.is_empty() {
                 for sym in &file.symbols {
@@ -70,15 +71,23 @@ fn render_grouped_loc(files: &[FileNode], outline: bool, limit: Option<usize>) {
     }
 
     if outline {
-        println!("Total: {} files | {} types defined", files.len(), total_types);
+        println!(
+            "Total: {} files | {} types defined",
+            files.len(),
+            total_types
+        );
     } else {
-        println!("Total: {} code files | {} SLOC", files.len(), format_with_commas(total_sloc));
+        println!(
+            "Total: {} code files | {} SLOC",
+            files.len(),
+            format_with_commas(total_sloc)
+        );
     }
 }
 
 fn render_flat_loc(files: &[FileNode], outline: bool, limit: Option<usize>) {
     let mut sorted: Vec<&FileNode> = files.iter().collect();
-    sorted.sort_by(|a, b| b.metrics.sloc.cmp(&a.metrics.sloc));
+    sorted.sort_by_key(|b| std::cmp::Reverse(b.metrics.sloc));
 
     println!("RANK   {:<35} {:<10} {:>8}", "FILE", "LANG", "SLOC");
 

@@ -91,6 +91,7 @@ fn dfs_visit(
     color[u] = DfsColor::Black;
 }
 
+#[allow(clippy::too_many_arguments)]
 fn tarjan_strongconnect(
     u: usize,
     graph: &DependencyGraph,
@@ -109,16 +110,7 @@ fn tarjan_strongconnect(
 
     for &v in &graph.adj[u] {
         if indices[v].is_none() {
-            tarjan_strongconnect(
-                v,
-                graph,
-                index,
-                indices,
-                lowlink,
-                on_stack,
-                stack,
-                sccs,
-            );
+            tarjan_strongconnect(v, graph, index, indices, lowlink, on_stack, stack, sccs);
             lowlink[u] = lowlink[u].min(lowlink[v]);
         } else if on_stack[v] {
             lowlink[u] = lowlink[u].min(indices[v].unwrap());

@@ -10,14 +10,12 @@ impl RootDetector {
             return Vec::new();
         }
 
-        let mut candidate_roots: Vec<usize> = (0..n)
-            .filter(|&i| graph.in_degree(i) == 0)
-            .collect();
+        let mut candidate_roots: Vec<usize> = (0..n).filter(|&i| graph.in_degree(i) == 0).collect();
 
         // If all nodes have in-degree > 0 (e.g. pure cycle), take highest out-degree
         if candidate_roots.is_empty() {
             let mut all_nodes: Vec<usize> = (0..n).collect();
-            all_nodes.sort_by(|&a, &b| graph.out_degree(b).cmp(&graph.out_degree(a)));
+            all_nodes.sort_by_key(|&b| std::cmp::Reverse(graph.out_degree(b)));
             return vec![all_nodes[0]];
         }
 
@@ -29,7 +27,8 @@ impl RootDetector {
             let a_score = entrypoint_score(&graph.files[a].rel_path.to_string_lossy());
             let b_score = entrypoint_score(&graph.files[b].rel_path.to_string_lossy());
 
-            b_score.cmp(&a_score)
+            b_score
+                .cmp(&a_score)
                 .then_with(|| graph.out_degree(b).cmp(&graph.out_degree(a)))
                 .then_with(|| graph.files[a].rel_path.cmp(&graph.files[b].rel_path))
         });
@@ -40,7 +39,7 @@ impl RootDetector {
 
 fn entrypoint_score(path_str: &str) -> usize {
     let lower = path_str.to_ascii_lowercase().replace('\\', "/");
-    let file_name = lower.split('/').last().unwrap_or("");
+    let file_name = lower.split('/').next_back().unwrap_or("");
 
     if file_name.starts_with("main.") {
         100

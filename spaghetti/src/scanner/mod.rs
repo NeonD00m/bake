@@ -3,11 +3,11 @@ pub mod imports;
 pub mod loc;
 pub mod symbols;
 
-use std::fs;
-use std::path::Path;
 use crate::core::config::Config;
 use crate::core::types::{FileNode, Language};
 use gitignore::GitIgnore;
+use std::fs;
+use std::path::Path;
 
 pub struct ScanResult {
     pub files: Vec<FileNode>,
@@ -52,10 +52,10 @@ fn scan_dir_recursive(
     files: &mut Vec<FileNode>,
     ignored_count: &mut usize,
 ) -> Result<(), std::io::Error> {
-    if let Some(max_depth) = config.max_depth {
-        if current_depth > max_depth {
-            return Ok(());
-        }
+    if let Some(max_depth) = config.max_depth
+        && current_depth > max_depth
+    {
+        return Ok(());
     }
 
     let entries = fs::read_dir(dir)?;
@@ -108,11 +108,9 @@ fn scan_dir_recursive(
 
             if let Some(lang) = lang {
                 // If it's not explicitly registered as custom, verify language & extension filters
-                if !is_custom {
-                    if !config.is_language_enabled(lang) || !config.is_ext_enabled(&ext) {
-                        *ignored_count += 1;
-                        continue;
-                    }
+                if !is_custom && !config.is_language_enabled(lang) || !config.is_ext_enabled(&ext) {
+                    *ignored_count += 1;
+                    continue;
                 }
 
                 // Read file content and extract metrics, symbols, and imports

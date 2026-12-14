@@ -38,24 +38,24 @@ impl GitIgnore {
         }
 
         let gitignore_path = root.join(".gitignore");
-        if gitignore_path.exists() {
-            if let Ok(content) = fs::read_to_string(&gitignore_path) {
-                for line in content.lines() {
-                    let trimmed = line.trim();
-                    if trimmed.is_empty() || trimmed.starts_with('#') {
-                        continue;
-                    }
-                    let negated = trimmed.starts_with('!');
-                    let clean = if negated { &trimmed[1..] } else { trimmed };
-                    let dir_only = clean.ends_with('/');
-                    let pattern = clean.trim_matches('/').replace('\\', "/");
-
-                    patterns.push(IgnorePattern {
-                        pattern,
-                        negated,
-                        dir_only,
-                    });
+        if gitignore_path.exists()
+            && let Ok(content) = fs::read_to_string(&gitignore_path)
+        {
+            for line in content.lines() {
+                let trimmed = line.trim();
+                if trimmed.is_empty() || trimmed.starts_with('#') {
+                    continue;
                 }
+                let negated = trimmed.starts_with('!');
+                let clean = if negated { &trimmed[1..] } else { trimmed };
+                let dir_only = clean.ends_with('/');
+                let pattern = clean.trim_matches('/').replace('\\', "/");
+
+                patterns.push(IgnorePattern {
+                    pattern,
+                    negated,
+                    dir_only,
+                });
             }
         }
 
@@ -78,7 +78,9 @@ impl GitIgnore {
                 normalized == rule.pattern || normalized.starts_with(&(rule.pattern.clone() + "/"))
             } else {
                 // Component name match or glob wildcard
-                components.iter().any(|c| simple_wildcard_match(c, &rule.pattern))
+                components
+                    .iter()
+                    .any(|c| simple_wildcard_match(c, &rule.pattern))
             };
 
             if matches {

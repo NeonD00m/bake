@@ -1,7 +1,11 @@
-use std::path::{Path, PathBuf};
 use crate::core::types::ImportEdge;
+use std::path::{Path, PathBuf};
 
-pub fn extract_js_ts_imports(content: &str, current_file: &Path, _project_root: &Path) -> Vec<ImportEdge> {
+pub fn extract_js_ts_imports(
+    content: &str,
+    current_file: &Path,
+    _project_root: &Path,
+) -> Vec<ImportEdge> {
     let mut edges = Vec::new();
 
     for (idx, line) in content.lines().enumerate() {
@@ -40,19 +44,24 @@ pub fn extract_js_ts_imports(content: &str, current_file: &Path, _project_root: 
 }
 
 fn extract_string_literal(line: &str) -> Option<String> {
-    let is_import_or_require = line.contains("import") || line.contains("require(") || line.contains("export ");
+    let is_import_or_require =
+        line.contains("import") || line.contains("require(") || line.contains("export ");
     if !is_import_or_require {
         return None;
     }
 
     for quote in &['\'', '"', '`'] {
-        if let Some(first) = line.find(*quote) {
-            if let Some(last) = line[first + 1..].find(*quote) {
-                let candidate = &line[first + 1..first + 1 + last];
-                // basic verification that this isn't random string
-                if line.contains("from") || line.contains("require") || line.starts_with("import") || line.contains("export") {
-                    return Some(candidate.to_string());
-                }
+        if let Some(first) = line.find(*quote)
+            && let Some(last) = line[first + 1..].find(*quote)
+        {
+            let candidate = &line[first + 1..first + 1 + last];
+            // basic verification that this isn't random string
+            if line.contains("from")
+                || line.contains("require")
+                || line.starts_with("import")
+                || line.contains("export")
+            {
+                return Some(candidate.to_string());
             }
         }
     }

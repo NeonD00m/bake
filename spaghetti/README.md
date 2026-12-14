@@ -25,6 +25,11 @@ spaghetti print . --lang rust
 including cycle annotations. `loc` ranks files by size, grouped by language
 unless you pass `--flat`. `print` writes one file path per line.
 
+Tree file names are colored by language in a terminal. Use `--color-distinct`
+to assign colors by relative path from the existing palette, including when
+redirecting output. `NO_COLOR` disables default colors, and `--no-color` takes
+precedence over `--color-distinct`.
+
 Use `--lang` or `--ext` to filter the scan, `--include` to add extensions
 such as `proto`, and `--depth` to limit recursion. The scanner respects
 `.gitignore` by default. Use `--no-ignore` to bypass those rules.

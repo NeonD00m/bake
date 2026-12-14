@@ -48,7 +48,7 @@
   },
   {
     "text": "fix clippy warnings across spaghetti (collapsible_if, manual_strip, unnecessary_sort_by, upper_case_acronyms, too_many_arguments, etc.)",
-    "completed": false,
+    "completed": true,
     "tags": [
       "clippy"
     ],

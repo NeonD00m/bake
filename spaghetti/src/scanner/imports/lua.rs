@@ -1,7 +1,11 @@
-use std::path::{Path, PathBuf};
 use crate::core::types::ImportEdge;
+use std::path::{Path, PathBuf};
 
-pub fn extract_lua_imports(content: &str, current_file: &Path, project_root: &Path) -> Vec<ImportEdge> {
+pub fn extract_lua_imports(
+    content: &str,
+    current_file: &Path,
+    project_root: &Path,
+) -> Vec<ImportEdge> {
     let mut edges = Vec::new();
 
     for (idx, line) in content.lines().enumerate() {
@@ -16,20 +20,20 @@ pub fn extract_lua_imports(content: &str, current_file: &Path, project_root: &Pa
         if let Some(pos) = trimmed.find("require") {
             let rest = &trimmed[pos + "require".len()..];
             for quote in &['"', '\''] {
-                if let Some(start) = rest.find(*quote) {
-                    if let Some(end) = rest[start + 1..].find(*quote) {
-                        let module = &rest[start + 1..start + 1 + end];
-                        let resolved = resolve_lua_module(module, current_file, project_root);
-                        let is_external = resolved.is_none();
+                if let Some(start) = rest.find(*quote)
+                    && let Some(end) = rest[start + 1..].find(*quote)
+                {
+                    let module = &rest[start + 1..start + 1 + end];
+                    let resolved = resolve_lua_module(module, current_file, project_root);
+                    let is_external = resolved.is_none();
 
-                        edges.push(ImportEdge {
-                            raw_specifier: module.to_string(),
-                            resolved_path: resolved,
-                            is_external,
-                            line: line_num,
-                        });
-                        break;
-                    }
+                    edges.push(ImportEdge {
+                        raw_specifier: module.to_string(),
+                        resolved_path: resolved,
+                        is_external,
+                        line: line_num,
+                    });
+                    break;
                 }
             }
         }
@@ -53,11 +57,5 @@ fn resolve_lua_module(module: &str, current_file: &Path, project_root: &Path) ->
         project_root.join(&path_style).join("init.luau"),
     ];
 
-    for candidate in candidates {
-        if candidate.is_file() {
-            return Some(candidate);
-        }
-    }
-
-    None
+    candidates.into_iter().find(|candidate| candidate.is_file())
 }

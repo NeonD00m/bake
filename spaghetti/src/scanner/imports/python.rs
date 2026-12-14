@@ -1,18 +1,22 @@
-use std::path::{Path, PathBuf};
 use crate::core::types::ImportEdge;
+use std::path::{Path, PathBuf};
 
-pub fn extract_python_imports(content: &str, current_file: &Path, project_root: &Path) -> Vec<ImportEdge> {
+pub fn extract_python_imports(
+    content: &str,
+    current_file: &Path,
+    project_root: &Path,
+) -> Vec<ImportEdge> {
     let mut edges = Vec::new();
 
     for (idx, line) in content.lines().enumerate() {
         let trimmed = line.trim();
         let line_num = idx + 1;
 
-        if trimmed.starts_with("import ") {
+        if let Some(stripped) = trimmed.strip_prefix("import ") {
             // import os, sys or import foo.bar
-            let rest = trimmed["import ".len()..].trim();
+            let rest = stripped.trim();
             for item in rest.split(',') {
-                let module = item.trim().split_whitespace().next().unwrap_or("").trim();
+                let module = item.split_whitespace().next().unwrap_or("").trim();
                 if !module.is_empty() {
                     let resolved = resolve_py_module(module, current_file, project_root, 0);
                     let is_external = resolved.is_none();
@@ -24,15 +28,16 @@ pub fn extract_python_imports(content: &str, current_file: &Path, project_root: 
                     });
                 }
             }
-        } else if trimmed.starts_with("from ") {
+        } else if let Some(stripped) = trimmed.strip_prefix("from ") {
             // from .foo import bar, from ..parent import bar, from foo.bar import baz
-            let rest = trimmed["from ".len()..].trim();
+            let rest = stripped.trim();
             if let Some(import_pos) = rest.find(" import ") {
                 let module = rest[..import_pos].trim();
                 let leading_dots = module.chars().take_while(|&c| c == '.').count();
                 let clean_mod = &module[leading_dots..];
 
-                let resolved = resolve_py_module(clean_mod, current_file, project_root, leading_dots);
+                let resolved =
+                    resolve_py_module(clean_mod, current_file, project_root, leading_dots);
                 let is_external = resolved.is_none() && leading_dots == 0;
                 edges.push(ImportEdge {
                     raw_specifier: module.to_string(),
@@ -69,15 +74,16 @@ fn resolve_py_module(
         base_dir.join(&mod_path).join("__init__.py"),
         base_dir.join(format!("{}.pyi", mod_path)),
         // check current file's parent as well for non-relative local imports
-        current_file.parent().unwrap_or(project_root).join(format!("{}.py", mod_path)),
-        current_file.parent().unwrap_or(project_root).join(&mod_path).join("__init__.py"),
+        current_file
+            .parent()
+            .unwrap_or(project_root)
+            .join(format!("{}.py", mod_path)),
+        current_file
+            .parent()
+            .unwrap_or(project_root)
+            .join(&mod_path)
+            .join("__init__.py"),
     ];
 
-    for candidate in candidates {
-        if candidate.exists() {
-            return Some(candidate);
-        }
-    }
-
-    None
+    candidates.into_iter().find(|candidate| candidate.exists())
 }
