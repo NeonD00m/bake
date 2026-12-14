@@ -40,7 +40,7 @@ todo print 0 --completion | palmtree start
 | --- | ---: | ---: | ---: | ---: |
 | Default | 25 min | 5 min | 15 min | 4 |
 | `--desktime` | 52 min | 17 min | 17 min | 4 |
-| `--flow` | 90 min | 10 min | 10 min | 4 |
+| `--flow` | 90 min | 20 min | 20 min | 4 |
 
 Override a preset with `--work`, `--short`, `--long`, and `--cycles`.
 `--ago` counts the given minutes toward the first timer. `--wait` holds

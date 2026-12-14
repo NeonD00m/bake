@@ -74,8 +74,8 @@ impl Config {
     pub const FLOW: Self = Self {
         version: CONFIG_VERSION,
         work_mins: 90,
-        short_break_mins: 10,
-        long_break_mins: 10,
+        short_break_mins: 20,
+        long_break_mins: 20,
         cycles: 4,
         bell: false,
         notification: false,
@@ -230,10 +230,14 @@ fn help_flags() {
     println!("\t-b, --bell-off           disables system bell sound on timer completion");
     println!("\t-n, --no-notification    disables desktop notification on timer completion");
     println!("\t-d, --desktime           uses DeskTime base config (52/17 productivity ratio)");
-    println!("\t-f, --flow               uses flow base config (ultradian rhythm, deep work)");
+    println!(
+        "\t-f, --flow               uses flow base config ({}/{} ultradian rhythm)",
+        Config::FLOW.work_mins,
+        Config::FLOW.short_break_mins
+    );
 }
 
-fn do_help(args: &Vec<String>) {
+fn do_help(args: &[String]) {
     if args.len() > 2 {
         // Command-specific help
         let cmd = match_shortcut(args[2].as_str());
@@ -290,15 +294,14 @@ fn number_flag(args: &[String], short_flag: &str, long_flag: &str, default: u64)
 }
 
 fn trigger_alert(title: &str, body: &str, conf: &Config) {
-    if conf.notification {
-        if let Err(e) = Notification::new()
+    if conf.notification
+        && let Err(e) = Notification::new()
             .summary(title)
             .body(body)
             .appname(CMD_NAME)
             .show()
-        {
-            eprintln!("Error sending notification: {}", e);
-        }
+    {
+        eprintln!("Error sending notification: {}", e);
     }
 }
 
@@ -448,7 +451,7 @@ fn run_timer(
             String::new()
         };
         if add_bell {
-            pause_status.push_str("\x07");
+            pause_status.push('\x07');
         }
 
         let (term_cols, _) = size().unwrap_or((80, 24));
@@ -653,9 +656,27 @@ fn main() {
                 println!("{}", serde_json::to_string_pretty(&presets).unwrap());
             } else {
                 println!("=== Palmtree Productivity Presets ===");
-                println!("  default:  work={}m, short_break={}m, long_break={}m, cycles={}", Config::DEFAULT.work_mins, Config::DEFAULT.short_break_mins, Config::DEFAULT.long_break_mins, Config::DEFAULT.cycles);
-                println!("  desktime: work={}m, short_break={}m, long_break={}m, cycles={}", Config::DESKTIME.work_mins, Config::DESKTIME.short_break_mins, Config::DESKTIME.long_break_mins, Config::DESKTIME.cycles);
-                println!("  flow:     work={}m, short_break={}m, long_break={}m, cycles={}", Config::FLOW.work_mins, Config::FLOW.short_break_mins, Config::FLOW.long_break_mins, Config::FLOW.cycles);
+                println!(
+                    "  default:  work={}m, short_break={}m, long_break={}m, cycles={}",
+                    Config::DEFAULT.work_mins,
+                    Config::DEFAULT.short_break_mins,
+                    Config::DEFAULT.long_break_mins,
+                    Config::DEFAULT.cycles
+                );
+                println!(
+                    "  desktime: work={}m, short_break={}m, long_break={}m, cycles={}",
+                    Config::DESKTIME.work_mins,
+                    Config::DESKTIME.short_break_mins,
+                    Config::DESKTIME.long_break_mins,
+                    Config::DESKTIME.cycles
+                );
+                println!(
+                    "  flow:     work={}m, short_break={}m, long_break={}m, cycles={}",
+                    Config::FLOW.work_mins,
+                    Config::FLOW.short_break_mins,
+                    Config::FLOW.long_break_mins,
+                    Config::FLOW.cycles
+                );
             }
         }
         "start" => {
