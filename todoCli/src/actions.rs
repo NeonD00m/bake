@@ -43,7 +43,11 @@ pub fn discover_cmd(targets: &[TodoTarget], json_mode: bool) {
         let tasks = get_tasks(&target.path);
         let completed = tasks.iter().filter(|t| t.completed).count();
         let incomplete = tasks.len().saturating_sub(completed);
-        let personal_tag = if target.is_personal { " [personal]" } else { "" };
+        let personal_tag = if target.is_personal {
+            " [personal]"
+        } else {
+            ""
+        };
         println!(
             "  [{}] {}{} ({} task{}, {} completed, {} incomplete)",
             i,
@@ -359,11 +363,12 @@ pub fn add_tags(mut args: Vec<String>, targets: &[TodoTarget], json_mode: bool) 
 
     let mut count = 0;
     for i in 3..args.len() {
-        if let Some(tag) = args.get(i) {
-            if !tag.starts_with('-') && !task.tags.contains(tag) {
-                task.tags.push(tag.to_string());
-                count += 1;
-            }
+        if let Some(tag) = args.get(i)
+            && !tag.starts_with('-')
+            && !task.tags.contains(tag)
+        {
+            task.tags.push(tag.to_string());
+            count += 1;
         }
     }
 
@@ -666,7 +671,9 @@ pub fn edit_task(args: Vec<String>, targets: &[TodoTarget], json_mode: bool) {
     }
 
     if json_mode {
-        eprintln!("Error: Interactive editing not supported in --json mode. Use -o/--overwrite or piped input.");
+        eprintln!(
+            "Error: Interactive editing not supported in --json mode. Use -o/--overwrite or piped input."
+        );
         std::process::exit(1);
     }
 
@@ -1434,7 +1441,11 @@ pub fn delete_task(mut args: Vec<String>, targets: &[TodoTarget], json_mode: boo
             } else if input.trim().eq_ignore_ascii_case("i") {
                 println!();
                 for (target, tasks, indices) in &target_matches {
-                    println!("=== [{}] ({}) ===", target.display_name, target.path.display());
+                    println!(
+                        "=== [{}] ({}) ===",
+                        target.display_name,
+                        target.path.display()
+                    );
                     for idx in indices.iter().rev() {
                         if let Some(task) = tasks.get(*idx) {
                             println!("{}", format_task(*idx, task, &DisplayConfig::DEFAULT));
@@ -1475,10 +1486,7 @@ pub fn delete_task(mut args: Vec<String>, targets: &[TodoTarget], json_mode: boo
         });
         return;
     }
-    println!(
-        "Deleted {} task(s) across todo file(s).",
-        total_matches
-    );
+    println!("Deleted {} task(s) across todo file(s).", total_matches);
 }
 
 pub fn clean_task(targets: &[TodoTarget], json_mode: bool) {

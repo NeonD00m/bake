@@ -68,7 +68,7 @@
   },
   {
     "text": "fix 3 clippy collapsible_if warnings in todoCli",
-    "completed": false,
+    "completed": true,
     "tags": [
       "clippy"
     ],

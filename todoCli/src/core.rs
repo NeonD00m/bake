@@ -3,8 +3,10 @@ use serde::Deserialize;
 use serde::Serialize;
 use std::{
     env, fs,
-    io::{self, IsTerminal, Read, stdin},
+    io::{self, IsTerminal, Read, Write, stdin},
     path::{Path, PathBuf},
+    process,
+    sync::atomic::{AtomicU64, Ordering},
 };
 
 #[derive(Serialize, Deserialize, Debug, Clone)]
@@ -211,10 +213,8 @@ pub fn resolve_targets(args: &mut Vec<String>, is_discover_cmd: bool) -> Vec<Tod
         }
     }
 
-    if use_personal {
-        if let Some(personal) = personal_path() {
-            raw_targets.push(make_target(personal, true));
-        }
+    if use_personal && let Some(personal) = personal_path() {
+        raw_targets.push(make_target(personal, true));
     }
 
     if raw_targets.is_empty() && !do_discover {
@@ -325,24 +325,87 @@ pub fn get_tasks(path: &Path) -> Vec<Task> {
 
 pub fn save_tasks(tasks: Vec<Task>, path: &Path) {
     let path = path_to_file(path);
-    if let Some(parent) = path.parent() {
-        fs::create_dir_all(parent).expect("Error creating todo directories.");
+    let result = replace_file(&path, |file| {
+        let json = serde_json::to_vec_pretty(&tasks)?;
+        file.write_all(&json)
+    });
+    if let Err(error) = result {
+        panic!("Error saving todo file '{}': {error}", path.display());
     }
-    fs::write(
-        path,
-        serde_json::to_string_pretty(&tasks).expect("Error formatting JSON."),
-    )
-    .expect("Error writing to todo file.");
+}
+
+fn replace_file(
+    path: &Path,
+    write_contents: impl FnOnce(&mut fs::File) -> io::Result<()>,
+) -> io::Result<()> {
+    static NEXT_TEMP_ID: AtomicU64 = AtomicU64::new(0);
+
+    // Resolve a symlink before replacing the destination so the link stays in place.
+    let (path, permissions) = match path.symlink_metadata() {
+        Ok(metadata) if metadata.is_symlink() => {
+            let path = path.canonicalize()?;
+            let permissions = path.metadata()?.permissions();
+            (path, Some(permissions))
+        }
+        Ok(metadata) => (path.to_path_buf(), Some(metadata.permissions())),
+        Err(error) if error.kind() == io::ErrorKind::NotFound => (path.to_path_buf(), None),
+        Err(error) => return Err(error),
+    };
+
+    if permissions.as_ref().is_some_and(fs::Permissions::readonly) {
+        return Err(io::Error::new(
+            io::ErrorKind::PermissionDenied,
+            "file is read-only",
+        ));
+    }
+
+    let parent = path
+        .parent()
+        .filter(|parent| !parent.as_os_str().is_empty())
+        .unwrap_or_else(|| Path::new("."));
+    fs::create_dir_all(parent)?;
+
+    let mut options = fs::OpenOptions::new();
+    options.write(true).create_new(true);
+    #[cfg(unix)]
+    if permissions.is_some() {
+        use std::os::unix::fs::OpenOptionsExt;
+        options.mode(0o600);
+    }
+
+    let (temp_path, mut temp_file) = loop {
+        let id = NEXT_TEMP_ID.fetch_add(1, Ordering::Relaxed);
+        let candidate = parent.join(format!(".todo-{}-{id}.tmp", process::id()));
+        if candidate.file_name() == path.file_name() {
+            continue;
+        }
+        match options.open(&candidate) {
+            Ok(temp_file) => break (candidate, temp_file),
+            Err(error) if error.kind() == io::ErrorKind::AlreadyExists => continue,
+            Err(error) => return Err(error),
+        }
+    };
+
+    let mut result = write_contents(&mut temp_file);
+    if let Some(permissions) = permissions {
+        result = result.and_then(|()| temp_file.set_permissions(permissions));
+    }
+    let result = result.and_then(|()| temp_file.sync_all());
+    drop(temp_file);
+
+    let result = result.and_then(|()| fs::rename(&temp_path, &path));
+    if result.is_err() {
+        let _ = fs::remove_file(&temp_path);
+    }
+    result
 }
 
 pub fn get_piped() -> Option<String> {
     let stdin = stdin();
     if !stdin.is_terminal() {
         let mut buffer = String::new();
-        if stdin.lock().read_to_string(&mut buffer).is_ok() {
-            if !buffer.trim().is_empty() {
-                return Some(buffer);
-            }
+        if stdin.lock().read_to_string(&mut buffer).is_ok() && !buffer.trim().is_empty() {
+            return Some(buffer);
         }
     }
     None
@@ -355,7 +418,10 @@ mod tests {
     #[test]
     fn test_path_to_file_dir_vs_file() {
         let dir_path = Path::new("some_dir/");
-        assert_eq!(path_to_file(dir_path), PathBuf::from("some_dir").join(FILE_NAME));
+        assert_eq!(
+            path_to_file(dir_path),
+            PathBuf::from("some_dir").join(FILE_NAME)
+        );
 
         let file_path = Path::new("custom_file.json");
         assert_eq!(path_to_file(file_path), PathBuf::from("custom_file.json"));
@@ -387,5 +453,44 @@ mod tests {
         let targets = resolve_targets(&mut args, false);
         assert_eq!(targets.len(), 1);
         assert!(!targets[0].is_personal);
+    }
+
+    #[test]
+    fn test_save_keeps_original_on_partial_write() -> io::Result<()> {
+        let unique_id = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .unwrap()
+            .as_nanos();
+        let directory = env::temp_dir().join(format!("todo-test-{}-{unique_id}", process::id()));
+        fs::create_dir(&directory)?;
+        let path = directory.join(FILE_NAME);
+        save_tasks(vec![], &path);
+
+        let failed_save = replace_file(&path, |file| {
+            file.write_all(b"[{")?;
+            Err(io::ErrorKind::StorageFull.into())
+        });
+        let original = fs::read_to_string(&path)?;
+        let files_after_failure = fs::read_dir(&directory)?.count();
+
+        save_tasks(
+            vec![Task {
+                text: "Updated task".into(),
+                completed: false,
+                tags: vec![],
+                files: vec![],
+            }],
+            &path,
+        );
+        let updated = get_tasks(&path);
+        fs::remove_file(&path)?;
+        fs::remove_dir(&directory)?;
+
+        assert_eq!(failed_save.unwrap_err().kind(), io::ErrorKind::StorageFull);
+        assert_eq!(original, "[]");
+        assert_eq!(files_after_failure, 1);
+        assert_eq!(updated.len(), 1);
+        assert_eq!(updated[0].text, "Updated task");
+        Ok(())
     }
 }
