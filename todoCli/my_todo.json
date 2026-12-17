@@ -70,21 +70,41 @@
     "text": "fix 3 clippy collapsible_if warnings in todoCli",
     "completed": true,
     "tags": [
-      "clippy"
+      "clippy",
+      "v0.10.0"
     ],
     "files": [
-      "src\\actions.rs",
-      "src\\core.rs"
+      "src/actions.rs",
+      "src/core.rs"
     ]
   },
   {
     "text": "use atomic temp-file + rename in save_tasks to prevent truncating my_todo.json on disk-full write errors",
-    "completed": false,
+    "completed": true,
     "tags": [
-      "bug"
+      "bug",
+      "v0.10.0"
     ],
     "files": [
-      "src\\core.rs"
+      "src/core.rs"
+    ]
+  },
+  {
+    "text": "prevent lost todo updates when writes overlap. On a scratch list, 12 parallel MCP todo_add calls reported success but only 3 tasks persisted. The atomic temp-file rename protects against partial writes, but each process can still read the same snapshot before replacing it. Guard the full read-modify-write operation per list across processes in todo itself, covering other mutations and overlapping terminal and MCP runs. Keep independent lists usable in parallel and preserve the atomic write path and JSON output. Verify on a temporary list that every successful concurrent add survives and that the existing disk-full regression still passes.",
+    "completed": true,
+    "tags": [
+      "bug",
+      "priority",
+      "mcp-integration",
+      "v0.10.0"
+    ],
+    "files": [
+      "src/core.rs",
+      "src/actions.rs",
+      "src/main.rs",
+      "../bake-mcp/src/adapters/todo.rs",
+      "../bake-mcp/src/server.rs",
+      "../bake-mcp/test_mcp.py"
     ]
   }
 ]

@@ -64,5 +64,69 @@
       "intro"
     ],
     "files": []
+  },
+  {
+    "text": "add GitHub Actions checks for pull requests. Run locked workspace tests on Windows, Linux, and macOS, then build the workspace and run the MCP smoke test against those binaries. Add one rustfmt check once the existing formatting is fixed. Keep PR jobs read-only. Use them to dry-run release packaging and upload test artifacts without creating a GitHub Release.",
+    "completed": false,
+    "tags": [
+      "ci",
+      "release"
+    ],
+    "files": [
+      "Cargo.toml",
+      "Cargo.lock",
+      "README.md",
+      "bake-mcp/test_mcp.py"
+    ]
+  },
+  {
+    "text": "add one GitHub Actions release workflow for independently versioned packages. Listen for pushes matching todo-v*, palmtree-v*, spaghetti-v*, butternut-v*, and bake-mcp-v*. Parse the tag, map its prefix to one Cargo package (todo lives in todoCli/), and fail if the tagged version differs from that package's Cargo.toml. At the tagged commit, build only that package with cargo build --release --locked -p PACKAGE on each supported platform. Start with Windows x64, Linux x64, and macOS arm64 if the packaging checks pass there. Bundle the executable and MIT license, name each archive with the package, version, OS, and architecture, and run the packaged executable with --version. Publish the assets only after all matrix jobs pass, with contents: write limited to the publishing job. A push of palmtree-v0.3.0 alone should create only the Palmtree release, even if the merged commit touched several crates. Document how to tag the merged commit and release one or more packages independently.",
+    "completed": false,
+    "tags": [
+      "ci",
+      "release",
+      "priority"
+    ],
+    "files": [
+      "Cargo.toml",
+      "Cargo.lock",
+      "LICENSE",
+      "README.md",
+      "todoCli/Cargo.toml",
+      "palmtree/Cargo.toml",
+      "spaghetti/Cargo.toml",
+      "butternut/Cargo.toml",
+      "bake-mcp/Cargo.toml"
+    ]
+  },
+  {
+    "text": "make the root install guide download-first once GitHub Release assets exist. Link each tool to its downloads, explain which archive to pick and where to put the extracted executable so the terminal can find it, and show a quick version check. Keep the locked Cargo install commands as a build-from-source option with the tested toolchain and platforms. Link to the short MCP setup, keep the naming stories and intro tutorial, and follow the download steps from a clean directory without Rust.",
+    "completed": false,
+    "tags": [
+      "docs",
+      "release"
+    ],
+    "files": [
+      "README.md",
+      "todoCli/README.md",
+      "palmtree/README.md",
+      "spaghetti/README.md",
+      "butternut/README.md",
+      "bake-mcp/README.md"
+    ]
+  },
+  {
+    "text": "clear the existing rustfmt failures before enabling the formatting check in CI. Run cargo fmt --all, review the formatting-only diff, and verify cargo fmt --all -- --check plus git diff --check. Keep formatting in its own commit so the MCP behavior changes are easy to review.",
+    "completed": false,
+    "tags": [
+      "ci",
+      "release"
+    ],
+    "files": [
+      "Cargo.toml",
+      "bake-mcp/src/server.rs",
+      "spaghetti/src/render/diag.rs",
+      "todoCli/src/main.rs"
+    ]
   }
 ]

@@ -3,10 +3,11 @@
     "text": "fix 3 clippy warnings in palmtree (ptr_arg, collapsible_if, single_char_add_str)",
     "completed": true,
     "tags": [
-      "clippy"
+      "clippy",
+      "v0.3.0"
     ],
     "files": [
-      "src\\main.rs"
+      "src/main.rs"
     ]
   }
 ]

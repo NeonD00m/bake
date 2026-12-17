@@ -33,10 +33,11 @@
     "text": "fix clippy needless_range_loop warning in build_month_header",
     "completed": true,
     "tags": [
-      "clippy"
+      "clippy",
+      "v0.3.0"
     ],
     "files": [
-      "src\\main.rs"
+      "src/main.rs"
     ]
   }
 ]

@@ -27,7 +27,7 @@
       "transport"
     ],
     "files": [
-      "src\\main.rs"
+      "src/main.rs"
     ]
   },
   {
@@ -47,7 +47,7 @@
       "cli-contracts"
     ],
     "files": [
-      "\\\\?\\C:\\Users\\neonf\\Documents\\Github\\rust_practice\\todoCli\\src\\main.rs"
+      "../todoCli/src/main.rs"
     ]
   },
   {
@@ -58,7 +58,7 @@
       "cli-contracts"
     ],
     "files": [
-      "\\\\?\\C:\\Users\\neonf\\Documents\\Github\\rust_practice\\butternut\\src\\main.rs"
+      "../butternut/src/main.rs"
     ]
   },
   {
@@ -69,7 +69,7 @@
       "cli-contracts"
     ],
     "files": [
-      "\\\\?\\C:\\Users\\neonf\\Documents\\Github\\rust_practice\\palmtree\\src\\main.rs"
+      "../palmtree/src/main.rs"
     ]
   },
   {
@@ -143,118 +143,232 @@
       "verification"
     ],
     "files": [
-      "src\\main.rs"
+      "src/main.rs"
     ]
   },
   {
-    "text": "commit pending version bumps (double check features and mcp integration)",
+    "text": "commit pending version bumps (double check features and mcp integration). Verify the candidate versions before tagging: todo 0.10.0, palmtree 0.3.0, spaghetti 0.2.3, butternut 0.3.0, and bake-mcp 0.1.0. Include the root Cargo.toml, Cargo.lock, and all three new MCP process source files in the PR. From a clean checkout, verify the locked workspace build and tests, the documented per-crate installs, and the MCP smoke test against the same companion binaries. Check the released package tags against their manifests and summarize CLI and MCP changes in the release notes.",
     "completed": false,
-    "tags": [],
+    "tags": [
+      "release",
+      "verification"
+    ],
     "files": [
-      "\\\\?\\C:\\Users\\neonf\\Documents\\Github\\rust_practice\\butternut\\Cargo.toml",
-      "\\\\?\\C:\\Users\\neonf\\Documents\\Github\\rust_practice\\palmtree\\Cargo.toml",
-      "\\\\?\\C:\\Users\\neonf\\Documents\\Github\\rust_practice\\spaghetti\\Cargo.toml",
-      "\\\\?\\C:\\Users\\neonf\\Documents\\Github\\rust_practice\\todoCli\\Cargo.toml",
-      "\\\\?\\C:\\Users\\neonf\\Documents\\Github\\rust_practice\\README.md"
+      "../butternut/Cargo.toml",
+      "../palmtree/Cargo.toml",
+      "../spaghetti/Cargo.toml",
+      "../todoCli/Cargo.toml",
+      "../README.md",
+      "Cargo.toml",
+      "../Cargo.toml",
+      "../Cargo.lock",
+      "src/process.rs",
+      "src/process/tests.rs",
+      "src/process/tree.rs",
+      "test_mcp.py"
     ]
   },
   {
     "text": "add per-crate READMEs for todoCli, palmtree, butternut, and bake-mcp",
-    "completed": false,
-    "tags": [],
+    "completed": true,
+    "tags": [
+      "v0.1.0"
+    ],
     "files": [
-      "\\\\?\\C:\\Users\\neonf\\Documents\\Github\\rust_practice\\README.md",
-      "\\\\?\\C:\\Users\\neonf\\Documents\\Github\\rust_practice\\spaghetti\\README.md",
-      "\\\\?\\C:\\Users\\neonf\\Documents\\Github\\rust_practice\\todoCli\\Cargo.toml",
-      "\\\\?\\C:\\Users\\neonf\\Documents\\Github\\rust_practice\\palmtree\\Cargo.toml",
-      "\\\\?\\C:\\Users\\neonf\\Documents\\Github\\rust_practice\\butternut\\Cargo.toml",
+      "../README.md",
+      "../spaghetti/README.md",
+      "../todoCli/Cargo.toml",
+      "../palmtree/Cargo.toml",
+      "../butternut/Cargo.toml",
       "Cargo.toml"
     ]
   },
   {
     "text": "cleanup dev paths and stale references",
-    "completed": false,
+    "completed": true,
     "tags": [
       "priority"
     ],
     "files": [
       "test_mcp.py",
       "my_todo.json",
-      "\\\\?\\C:\\Users\\neonf\\Documents\\Github\\rust_practice\\my_todo.json",
-      "\\\\?\\C:\\Users\\neonf\\Documents\\Github\\rust_practice\\AGENTS.md"
+      "../my_todo.json",
+      "../AGENTS.md"
     ]
   },
   {
     "text": "add root Cargo.toml workspace",
-    "completed": false,
+    "completed": true,
     "tags": [
-      "priority"
+      "priority",
+      "v0.1.0"
     ],
     "files": [
-      "\\\\?\\C:\\Users\\neonf\\Documents\\Github\\rust_practice\\todoCli\\Cargo.toml",
-      "\\\\?\\C:\\Users\\neonf\\Documents\\Github\\rust_practice\\palmtree\\Cargo.toml",
-      "\\\\?\\C:\\Users\\neonf\\Documents\\Github\\rust_practice\\spaghetti\\Cargo.toml",
-      "\\\\?\\C:\\Users\\neonf\\Documents\\Github\\rust_practice\\butternut\\Cargo.toml",
+      "../todoCli/Cargo.toml",
+      "../palmtree/Cargo.toml",
+      "../spaghetti/Cargo.toml",
+      "../butternut/Cargo.toml",
       "Cargo.toml",
-      "\\\\?\\C:\\Users\\neonf\\Documents\\Github\\rust_practice\\.gitignore"
+      "../.gitignore"
     ]
   },
   {
     "text": "write MCP installation & setup guide (wait for double check and Quizzy MCP guide example)",
-    "completed": false,
+    "completed": true,
     "tags": [],
     "files": [
       "MCP_PLAN.md",
-      "src\\main.rs",
-      "src\\detector.rs",
+      "src/main.rs",
+      "src/detector.rs",
       "Cargo.toml"
     ]
   },
   {
     "text": "fix butternut_repo_activity default all_authors=true overriding me/author filters when all_authors is omitted",
-    "completed": false,
+    "completed": true,
     "tags": [
       "bug",
-      "priority"
+      "priority",
+      "v0.1.0"
     ],
     "files": [
-      "src\\server.rs",
-      "src\\adapters\\butternut.rs",
-      "\\\\?\\C:\\Users\\neonf\\Documents\\Github\\rust_practice\\butternut\\src\\main.rs"
-    ]
-  },
-  {
-    "text": "fix palm_get_presets tool description from Flow 90/20 to Flow 90/10 to match Config::FLOW",
-    "completed": false,
-    "tags": [
-      "bug"
-    ],
-    "files": [
-      "src\\server.rs",
-      "\\\\?\\C:\\Users\\neonf\\Documents\\Github\\rust_practice\\palmtree\\src\\main.rs"
+      "src/server.rs",
+      "src/adapters/butternut.rs",
+      "../butternut/src/main.rs"
     ]
   },
   {
     "text": "fix 5 clippy too_many_arguments warnings in bake-mcp adapter methods (use request structs or option structs)",
-    "completed": false,
+    "completed": true,
     "tags": [
       "clippy"
     ],
     "files": [
-      "src\\adapters\\butternut.rs",
-      "src\\adapters\\spaghetti.rs",
-      "src\\adapters\\todo.rs"
+      "src/adapters/butternut.rs",
+      "src/adapters/spaghetti.rs",
+      "src/adapters/todo.rs"
     ]
   },
   {
     "text": "respect flat=false language grouping in spaghetti loc --json (McpApi::loc_json currently ignores _flat)",
-    "completed": false,
+    "completed": true,
     "tags": [
       "mcp-integration"
     ],
     "files": [
-      "\\\\?\\C:\\Users\\neonf\\Documents\\Github\\rust_practice\\spaghetti\\src\\mcp.rs",
-      "src\\adapters\\spaghetti.rs"
+      "../spaghetti/src/mcp.rs",
+      "src/adapters/spaghetti.rs"
+    ]
+  },
+  {
+    "text": "make MCP companion lookup predictable before publishing. Check explicit BAKE_*_BIN overrides first, then trusted executables beside bake-mcp, then PATH. Make searching the project's working directory and ancestor build directories an explicit development opt-in. Use the same rules for --detect, bake_suite_info, and tool calls. Verify an explicit override wins, an ordinary project-local candidate is ignored by default, and a missing companion produces a useful error. Document how to use a workspace build and the lookup order.",
+    "completed": true,
+    "tags": [
+      "bug",
+      "priority",
+      "mcp-integration",
+      "v0.1.0"
+    ],
+    "files": [
+      "src/detector.rs",
+      "src/server.rs",
+      "src/main.rs",
+      "test_mcp.py",
+      "README.md"
+    ]
+  },
+  {
+    "text": "make palm_prepare_task usable when Bake finds its companions by absolute path. The generated command currently uses bare todo and palmtree names, so it can fail or launch a different build from the one Bake resolved. Build the command from the resolved executables or return the executable paths and arguments as structured fields. Verify the command users copy works with paths containing spaces, tools off PATH, and a task from an explicit list or the personal list. Check the complete todo-to-palmtree pipe in a Windows terminal and a supported Unix shell.",
+    "completed": true,
+    "tags": [
+      "bug",
+      "mcp-integration",
+      "v0.1.0"
+    ],
+    "files": [
+      "src/adapters/palmtree.rs",
+      "src/tools/palm_tools.rs",
+      "src/server.rs",
+      "README.md",
+      "../palmtree/src/main.rs",
+      "../palmtree/README.md"
+    ]
+  },
+  {
+    "text": "make the MCP smoke test verify the intended build and actual results. Require or set absolute BAKE_*_BIN overrides for all four companions from the build under test and assert the paths in bake_suite_info. The old check passed against older installed tools and accepted a flat Spaghetti LOC response. Assert grouped LOC for flat=false, assert an add and complete persisted in a disposable todo list, and verify startup and the missing-tool error when only bake-mcp is installed. Give startup, requests, and shutdown bounded timeouts, clean up the process on failure, and document how to point the test at debug or release builds.",
+    "completed": true,
+    "tags": [
+      "verification",
+      "ci",
+      "mcp-integration",
+      "v0.1.0"
+    ],
+    "files": [
+      "test_mcp.py",
+      "README.md",
+      "src/detector.rs",
+      "src/server.rs",
+      "src/adapters/todo.rs",
+      "../spaghetti/src/mcp.rs",
+      "../spaghetti/tests/integration_tests.rs"
+    ]
+  },
+  {
+    "text": "report Bake's identity in the MCP initialize response. The test currently sees rmcp 2.2.0. Set serverInfo.name to bake-mcp and take serverInfo.version from the bake-mcp package version. Assert both fields in the smoke test.",
+    "completed": true,
+    "tags": [
+      "bug",
+      "verification",
+      "v0.1.0"
+    ],
+    "files": [
+      "Cargo.toml",
+      "src/server.rs",
+      "test_mcp.py"
+    ]
+  },
+  {
+    "text": "make the MCP quick start work for someone who downloaded the binaries. Lead with bake-mcp plus todo as a small starter setup and explain how to add companions later. Show one absolute-path stdio configuration, including the Windows .exe path and how to set BAKE_*_BIN if the client's PATH differs. Verify the connection with bake_suite_info and a read-only prompt against a disposable todo file outside the checkout. Try these steps in a real supported client and confirm the working-directory guidance.",
+    "completed": true,
+    "tags": [
+      "docs",
+      "verification",
+      "v0.1.0"
+    ],
+    "files": [
+      "README.md",
+      "../README.md",
+      "../todoCli/README.md",
+      "../butternut/README.md",
+      "src/detector.rs",
+      "test_mcp.py"
+    ]
+  },
+  {
+    "text": "label MCP_PLAN.md as the historical design plan and point readers to README.md for current setup and behavior. Update or clearly date details that could mislead someone implementing against it, especially the old 500 ms companion probe versus the current two-second deadline.",
+    "completed": true,
+    "tags": [
+      "docs",
+      "v0.1.0"
+    ],
+    "files": [
+      "MCP_PLAN.md",
+      "README.md",
+      "src/detector.rs",
+      "src/process.rs"
+    ]
+  },
+  {
+    "text": "verify Butternut's GitHub activity through bake-mcp with a signed-in gh CLI. Restore GitHub CLI authentication, then call butternut_github_activity in a supported MCP client and confirm that it returns the expected contribution data.",
+    "completed": false,
+    "tags": [
+      "verification",
+      "mcp-integration"
+    ],
+    "files": [
+      "README.md",
+      "../butternut/README.md",
+      "src/adapters/butternut.rs"
     ]
   }
 ]
