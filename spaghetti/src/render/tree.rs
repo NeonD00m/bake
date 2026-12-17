@@ -1,9 +1,82 @@
 use super::columns::{ColumnFormatter, format_with_commas};
 use crate::core::config::Config;
+use crate::core::palette::{get_hash_color, language_color};
 use crate::core::types::FileNode;
 use crate::graph::{DependencyGraph, RootDetector};
+use crossterm::style::{Color, Colored};
 use std::collections::{BTreeMap, HashSet};
+use std::io::{self, IsTerminal};
 use std::path::Path;
+
+#[derive(Clone, Copy)]
+enum TreeColors {
+    Plain,
+    Language,
+    Distinct,
+}
+
+impl TreeColors {
+    fn from_config(config: &Config) -> Self {
+        if config.no_color {
+            return Self::Plain;
+        }
+
+        let terminal = io::stdout().is_terminal();
+        #[cfg(windows)]
+        if terminal && !crossterm::ansi_support::supports_ansi() {
+            return Self::Plain;
+        }
+
+        if config.color_distinct {
+            Self::Distinct
+        } else if terminal && !Colored::ansi_color_disabled_memoized() {
+            Self::Language
+        } else {
+            Self::Plain
+        }
+    }
+
+    fn file_color(self, file: &FileNode) -> Option<Color> {
+        match self {
+            Self::Plain => None,
+            Self::Language => Some(language_color(file.language.name())),
+            Self::Distinct => {
+                let path = file.rel_path.to_string_lossy().replace('\\', "/");
+                Some(get_hash_color(&path))
+            }
+        }
+    }
+}
+
+fn print_file_label(prefix: &str, label: &str, suffix: &str, color: Option<Color>) {
+    if let Some(Color::AnsiValue(index)) = color {
+        println!("{prefix}\x1b[38;5;{index}m{label}\x1b[39m{suffix}");
+    } else {
+        println!("{prefix}{label}{suffix}");
+    }
+}
+
+fn print_file_row(
+    prefix: &str,
+    label: &str,
+    file: &FileNode,
+    show_loc: bool,
+    show_symbols: bool,
+    colors: TreeColors,
+) {
+    let branch_and_name = format!("{prefix}{label}");
+    let loc = show_loc.then(|| ColumnFormatter::format_loc(file.metrics.sloc));
+    let symbols = show_symbols.then(|| ColumnFormatter::format_symbols(&file.symbols));
+    let line =
+        ColumnFormatter::format_tree_line(&branch_and_name, 36, loc.as_deref(), symbols.as_deref());
+    // Add ANSI styling after measuring the unstyled label for column padding.
+    print_file_label(
+        prefix,
+        label,
+        &line[branch_and_name.len()..],
+        colors.file_color(file),
+    );
+}
 
 // --- Filesystem Tree ---
 
@@ -45,7 +118,8 @@ pub fn render_fs_tree(
         total_types += file.symbols.len();
     }
 
-    render_fs_node(&root_node, "", files, show_loc, show_symbols, config);
+    let colors = TreeColors::from_config(config);
+    render_fs_node(&root_node, "", files, show_loc, show_symbols, colors);
 
     // Footer summary
     println!();
@@ -105,7 +179,7 @@ fn render_fs_node(
     files: &[FileNode],
     show_loc: bool,
     show_symbols: bool,
-    config: &Config,
+    colors: TreeColors,
 ) {
     let count = tree.len();
     for (idx, (name, node)) in tree.iter().enumerate() {
@@ -116,32 +190,17 @@ fn render_fs_node(
         match node {
             FsTreeNode::Dir(sub) => {
                 println!("{}{}{}/", prefix, branch, name);
-                render_fs_node(sub, &next_prefix, files, show_loc, show_symbols, config);
+                render_fs_node(sub, &next_prefix, files, show_loc, show_symbols, colors);
             }
             FsTreeNode::File(file_idx) => {
-                let file = &files[*file_idx];
-                let display_branch = format!("{}{}{}", prefix, branch, name);
-
-                let loc_str = if show_loc {
-                    Some(ColumnFormatter::format_loc(file.metrics.sloc))
-                } else {
-                    None
-                };
-
-                let sym_str = if show_symbols {
-                    Some(ColumnFormatter::format_symbols(&file.symbols))
-                } else {
-                    None
-                };
-
-                let line = ColumnFormatter::format_tree_line(
-                    &display_branch,
-                    36,
-                    loc_str.as_deref(),
-                    sym_str.as_deref(),
+                print_file_row(
+                    &format!("{prefix}{branch}"),
+                    name,
+                    &files[*file_idx],
+                    show_loc,
+                    show_symbols,
+                    colors,
                 );
-
-                println!("{}", line);
             }
         }
     }
@@ -168,25 +227,15 @@ pub fn render_dep_tree(
     let root_path_str = root_file.rel_path.to_string_lossy().replace('\\', "/");
     println!("Project Dependency Map (Root: {})", root_path_str);
 
-    // Root line
-    let loc_str = if show_loc {
-        Some(ColumnFormatter::format_loc(root_file.metrics.sloc))
-    } else {
-        None
-    };
-    let sym_str = if show_symbols {
-        Some(ColumnFormatter::format_symbols(&root_file.symbols))
-    } else {
-        None
-    };
-
-    let root_line = ColumnFormatter::format_tree_line(
+    let colors = TreeColors::from_config(config);
+    print_file_row(
+        "",
         &root_path_str,
-        36,
-        loc_str.as_deref(),
-        sym_str.as_deref(),
+        root_file,
+        show_loc,
+        show_symbols,
+        colors,
     );
-    println!("{}", root_line);
 
     let mut visited_global = HashSet::new();
     visited_global.insert(root_idx);
@@ -203,7 +252,7 @@ pub fn render_dep_tree(
         show_loc,
         show_symbols,
         concise,
-        config,
+        colors,
     );
 
     // Render any disjoint root components if present
@@ -212,7 +261,7 @@ pub fn render_dep_tree(
             println!();
             let extra_file = &graph.files[extra_root];
             let extra_str = extra_file.rel_path.to_string_lossy().replace('\\', "/");
-            println!("{}", extra_str);
+            print_file_label("", &extra_str, "", colors.file_color(extra_file));
             visited_global.insert(extra_root);
             current_path.clear();
             current_path.push(extra_root);
@@ -226,7 +275,7 @@ pub fn render_dep_tree(
                 show_loc,
                 show_symbols,
                 concise,
-                config,
+                colors,
             );
         }
     }
@@ -239,6 +288,7 @@ pub fn render_dep_tree(
     );
 }
 
+#[allow(clippy::too_many_arguments)]
 fn render_dep_children(
     u: usize,
     prefix: &str,
@@ -248,7 +298,7 @@ fn render_dep_children(
     show_loc: bool,
     show_symbols: bool,
     concise: bool,
-    config: &Config,
+    colors: TreeColors,
 ) {
     let children = &graph.adj[u];
     let count = children.len();
@@ -269,40 +319,38 @@ fn render_dep_children(
                 .to_string_lossy()
         })
         .replace('\\', "/");
-        let display_branch = format!("{}{}{}", prefix, branch, file_path);
+        let line_prefix = format!("{prefix}{branch}");
 
         // Cycle check: is v currently on the active stack?
         if current_path.contains(&v) {
-            let cycle_line = format!("{} (cycle ⟲) [WARNING: -Wcycle]", display_branch);
-            println!("{}", cycle_line);
+            print_file_label(
+                &line_prefix,
+                &file_path,
+                " (cycle ⟲) [WARNING: -Wcycle]",
+                colors.file_color(child_file),
+            );
             continue;
         }
 
         // Dedup check: was v already expanded in a previous branch?
         if visited_global.contains(&v) {
-            let dedup_line = format!("{} (dedup ↷)", display_branch);
-            println!("{}", dedup_line);
+            print_file_label(
+                &line_prefix,
+                &file_path,
+                " (dedup ↷)",
+                colors.file_color(child_file),
+            );
             continue;
         }
 
-        let loc_str = if show_loc {
-            Some(ColumnFormatter::format_loc(child_file.metrics.sloc))
-        } else {
-            None
-        };
-        let sym_str = if show_symbols {
-            Some(ColumnFormatter::format_symbols(&child_file.symbols))
-        } else {
-            None
-        };
-
-        let line = ColumnFormatter::format_tree_line(
-            &display_branch,
-            36,
-            loc_str.as_deref(),
-            sym_str.as_deref(),
+        print_file_row(
+            &line_prefix,
+            &file_path,
+            child_file,
+            show_loc,
+            show_symbols,
+            colors,
         );
-        println!("{}", line);
 
         visited_global.insert(v);
         current_path.push(v);
@@ -316,7 +364,7 @@ fn render_dep_children(
             show_loc,
             show_symbols,
             concise,
-            config,
+            colors,
         );
 
         current_path.pop();

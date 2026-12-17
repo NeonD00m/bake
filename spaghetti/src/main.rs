@@ -29,7 +29,7 @@ COMMANDS:
 
 GLOBAL FLAGS:
     --dep                   Toggle logical import dependency graph mode in 'tree'
-    --short                 Compact filenames in dependency tree (default: full relative paths)
+    --short                 Use basenames in dependency tree, or relative paths only in tree JSON
     --loc                   Display physical SLOC in aligned column
     --outline, --symbols    Display extracted structs/classes/traits/interfaces
     --flat                  Flatten 'loc' ranking into global table
@@ -39,10 +39,10 @@ GLOBAL FLAGS:
     -e, --ext <EXT>         Filter by extension (e.g. -e ts,tsx)
     --include <EXT>         Include custom/unsupported file extensions (e.g. --include proto,zig)
     -d, --depth <N>         Maximum recursion depth
-    --color-distinct        Enable colorblind-safe distinct palette
+    --color-distinct        Color tree file names by path, including when piped
     --raw                   Emit unformatted, pipeable lines (for todo, palmtree)
     --json                  Emit structured JSON (for MCP tools)
-    --no-color              Disable ANSI colors
+    --no-color              Disable ANSI colors in trees
 
 DIAGNOSTIC FLAGS:
     -Wall                   Enable all warnings (-Worphan, -Wcycle, -Wgod, -Wdoc)
@@ -152,6 +152,18 @@ fn main() {
         if cmd == "diag" {
             let g = graph.as_ref().unwrap();
             println!("{}", mcp::McpApi::diag_json(g, &config));
+        } else if cmd == "loc" {
+            println!("{}", mcp::McpApi::loc_json(&scan_result.files, flat, limit));
+        } else if cmd == "tree" {
+            let options = mcp::TreeJsonOptions {
+                short: concise,
+                loc: show_loc,
+                symbols: show_symbols,
+            };
+            println!(
+                "{}",
+                mcp::McpApi::tree_json_with_options(&scan_result, graph.as_ref(), Some(options))
+            );
         } else {
             println!("{}", mcp::McpApi::tree_json(&scan_result, graph.as_ref()));
         }
@@ -210,6 +222,7 @@ fn main() {
     }
 }
 
+#[allow(clippy::too_many_arguments)]
 fn parse_flag<I>(
     flag: &str,
     iter: &mut I,
@@ -286,16 +299,16 @@ fn parse_flag<I>(
                             config.languages.insert(Language::Kotlin);
                         }
                         "php" => {
-                            config.languages.insert(Language::PHP);
+                            config.languages.insert(Language::Php);
                         }
                         "hs" | "haskell" => {
                             config.languages.insert(Language::Haskell);
                         }
                         "html" | "htm" => {
-                            config.languages.insert(Language::HTML);
+                            config.languages.insert(Language::Html);
                         }
                         "css" | "scss" | "sass" | "less" => {
-                            config.languages.insert(Language::CSS);
+                            config.languages.insert(Language::Css);
                         }
                         _ => {}
                     }
@@ -342,17 +355,17 @@ fn parse_flag<I>(
         "-Wdoc" => config.warn_doc = true,
         "-Wno-doc" => config.warn_doc = false,
         "--god-loc" => {
-            if let Some(val) = iter.next() {
-                if let Ok(num) = val.parse() {
-                    config.god_loc_threshold = num;
-                }
+            if let Some(val) = iter.next()
+                && let Ok(num) = val.parse()
+            {
+                config.god_loc_threshold = num;
             }
         }
         "--doc-ratio" => {
-            if let Some(val) = iter.next() {
-                if let Ok(num) = val.parse() {
-                    config.doc_ratio_threshold = num;
-                }
+            if let Some(val) = iter.next()
+                && let Ok(num) = val.parse()
+            {
+                config.doc_ratio_threshold = num;
             }
         }
         _ => {}

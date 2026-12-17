@@ -28,8 +28,8 @@ Modern codebases devolve quickly into tangled webs of inter-file dependencies—
 rust_practice/
 ├── Cargo.toml                  # Workspace virtual manifest
 ├── todoCli/                    # Synchronous task manager
-├── pomodoro/                   # Terminal Pomodoro timer (palmtree)
-├── bake-mcp/               # Model Context Protocol bridge daemon
+├── palmtree/                   # Terminal Pomodoro timer
+├── bake-mcp/                   # Model Context Protocol bridge daemon
 └── spaghetti/                  # NEW: Codebase Cartographer & Dependency Mapper
     ├── Cargo.toml
     └── src/
@@ -382,7 +382,7 @@ spaghetti loc --flat --raw --limit 1 | palmtree start
 
 ## 10. MCP Integration: Bridging to `bake-mcp`
 
-`spaghetti` will integrate with the existing `bake-mcp` server daemon (defined in `rust_practice/MCP_PLAN.md`).
+`spaghetti` integrates with the `bake-mcp` server. See the [MCP plan](../bake-mcp/MCP_PLAN.md).
 
 ### Exposed MCP Tools
 

@@ -1,6 +1,6 @@
-use std::collections::HashSet;
-use crate::core::types::FileNode;
 use super::resolver::PathResolver;
+use crate::core::types::FileNode;
+use std::collections::HashSet;
 
 #[derive(Debug, Clone)]
 pub struct DependencyGraph {
@@ -22,13 +22,13 @@ impl DependencyGraph {
         for (u_idx, file) in files.iter().enumerate() {
             let mut seen = HashSet::new();
             for import in &file.imports {
-                if let Some(ref target_path) = import.resolved_path {
-                    if let Some(v_idx) = resolver.resolve(target_path) {
-                        if u_idx != v_idx && seen.insert(v_idx) {
-                            adj[u_idx].push(v_idx);
-                            rev_adj[v_idx].push(u_idx);
-                        }
-                    }
+                if let Some(ref target_path) = import.resolved_path
+                    && let Some(v_idx) = resolver.resolve(target_path)
+                    && u_idx != v_idx
+                    && seen.insert(v_idx)
+                {
+                    adj[u_idx].push(v_idx);
+                    rev_adj[v_idx].push(u_idx);
                 }
             }
         }

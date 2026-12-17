@@ -1,0 +1,13 @@
+[workspace]
+members = ["todoCli", "palmtree", "spaghetti", "butternut", "bake-mcp"]
+resolver = "3"
+
+[workspace.package]
+license = "MIT"
+repository = "https://github.com/NeonD00m/bake"
+
+[profile.release]
+opt-level = "z"
+lto = true
+codegen-units = 1
+strip = true

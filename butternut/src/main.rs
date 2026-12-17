@@ -1,5 +1,5 @@
 use chrono::{Datelike, Duration, Local, NaiveDate};
-use serde::Deserialize;
+use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
 use std::env;
 use std::io::IsTerminal;
@@ -49,6 +49,7 @@ fn get_cell_str(level: u8) -> &'static str {
     }
 }
 
+#[derive(Clone, Serialize)]
 struct DayData {
     date: String,
     count: usize,
@@ -73,6 +74,31 @@ struct StreakStats {
     longest_streak: usize,
     today_count: usize,
     is_active_today: bool,
+}
+
+#[derive(Serialize)]
+struct WeekJson {
+    days: Vec<DayData>,
+}
+
+#[derive(Serialize)]
+struct StreakStatsJson {
+    current_streak: usize,
+    longest_streak: usize,
+    today_count: usize,
+    is_active_today: bool,
+}
+
+#[derive(Serialize)]
+struct ButternutOutputJson {
+    source: &'static str,
+    title_label: &'static str,
+    title_value: String,
+    total_count: usize,
+    unit: &'static str,
+    timeframe_desc: String,
+    streaks: StreakStatsJson,
+    weeks: Vec<WeekJson>,
 }
 
 fn calculate_streaks(weeks: &[WeekData]) -> StreakStats {
@@ -285,7 +311,7 @@ fn build_month_header(weeks: &[WeekData]) -> String {
     let mut placements: Vec<MonthPlacement> = Vec::new();
     let mut prev_month = 0;
 
-    for c in 0..cols {
+    for (c, _) in weeks.iter().enumerate().take(cols) {
         let first_day = (0..7).find_map(|r| weeks[c].days[r].as_ref().map(|d| &d.date));
 
         if let Some(date_str) = first_day
@@ -636,7 +662,9 @@ fn fetch_git_repo_contributions(
     };
 
     let since_str = active_start.format("%Y-%m-%d").to_string();
-    let until_str = (active_end + Duration::days(1)).format("%Y-%m-%d").to_string();
+    let until_str = (active_end + Duration::days(1))
+        .format("%Y-%m-%d")
+        .to_string();
 
     let mut git_cmd = Command::new("git");
     git_cmd
@@ -708,10 +736,7 @@ fn fetch_git_repo_contributions(
     let repo_name = repo_path
         .canonicalize()
         .ok()
-        .and_then(|p| {
-            p.file_name()
-                .map(|n| n.to_string_lossy().to_string())
-        })
+        .and_then(|p| p.file_name().map(|n| n.to_string_lossy().to_string()))
         .unwrap_or_else(|| repo_path.display().to_string());
 
     let display_title = if let Some(auth) = author {
@@ -771,6 +796,7 @@ OPTIONS:
         --since <YYYY-MM-DD>  Start date for contribution timeframe
         --until <YYYY-MM-DD>  End date for contribution timeframe
     -w, --weeks <N>           Explicitly set number of weeks to display
+    -j, --json                Output JSON format (for MCP server and automation)
     -h, --help                Print help information
     -v, --version             Print version information
 
@@ -785,19 +811,23 @@ fn parse_iso_date(s: &str) -> Result<NaiveDate, String> {
         .map_err(|e| format!("Invalid date '{}': expected YYYY-MM-DD ({})", s, e))
 }
 
-fn parse_args() -> Result<Mode, String> {
+fn parse_args() -> Result<(Mode, bool), String> {
     let args: Vec<String> = env::args().skip(1).collect();
     if args.is_empty() {
-        return Ok(Mode::GitHub {
-            user: None,
-            start_date: None,
-            end_date: None,
-            explicit_weeks: None,
-            timeframe_desc: "in the last 52 weeks".to_string(),
-        });
+        return Ok((
+            Mode::GitHub {
+                user: None,
+                start_date: None,
+                end_date: None,
+                explicit_weeks: None,
+                timeframe_desc: "in the last 52 weeks".to_string(),
+            },
+            false,
+        ));
     }
 
     let mut i = 0;
+    let mut json_mode = false;
     let mut explicit_path: Option<PathBuf> = None;
     let mut explicit_user: Option<String> = None;
     let mut explicit_author: Option<String> = None;
@@ -811,6 +841,9 @@ fn parse_args() -> Result<Mode, String> {
 
     while i < args.len() {
         match args[i].as_str() {
+            "-j" | "--json" => {
+                json_mode = true;
+            }
             "-h" | "--help" => {
                 print_help();
                 std::process::exit(0);
@@ -875,9 +908,9 @@ fn parse_args() -> Result<Mode, String> {
                 if i >= args.len() {
                     return Err("Missing argument for --weeks".to_string());
                 }
-                let w = args[i]
-                    .parse::<usize>()
-                    .map_err(|_| format!("Invalid weeks '{}': must be a positive integer", args[i]))?;
+                let w = args[i].parse::<usize>().map_err(|_| {
+                    format!("Invalid weeks '{}': must be a positive integer", args[i])
+                })?;
                 explicit_weeks = Some(w);
             }
             arg if arg.starts_with('-') => {
@@ -930,17 +963,20 @@ fn parse_args() -> Result<Mode, String> {
         } else {
             explicit_author.or(explicit_user)
         };
-        return Ok(Mode::Repo {
-            path: p,
-            author,
-            start_date: since_date,
-            end_date: until_date,
-            explicit_weeks,
-            timeframe_desc,
-        });
+        return Ok((
+            Mode::Repo {
+                path: p,
+                author,
+                start_date: since_date,
+                end_date: until_date,
+                explicit_weeks,
+                timeframe_desc,
+            },
+            json_mode,
+        ));
     }
 
-    if let Some(pos) = positional {
+    let mode = if let Some(pos) = positional {
         let path = PathBuf::from(&pos);
         if path.exists() || pos.contains('/') || pos.contains('\\') || pos == "." || pos == ".." {
             let author = if show_all {
@@ -950,23 +986,23 @@ fn parse_args() -> Result<Mode, String> {
             } else {
                 explicit_author.or(explicit_user)
             };
-            Ok(Mode::Repo {
+            Mode::Repo {
                 path,
                 author,
                 start_date: since_date,
                 end_date: until_date,
                 explicit_weeks,
                 timeframe_desc,
-            })
+            }
         } else {
             // Positional argument is a GitHub username
-            Ok(Mode::GitHub {
+            Mode::GitHub {
                 user: Some(pos),
                 start_date: since_date,
                 end_date: until_date,
                 explicit_weeks,
                 timeframe_desc,
-            })
+            }
         }
     } else if use_me || explicit_author.is_some() {
         // --me or --author specified without path implies local repository at "."
@@ -976,35 +1012,37 @@ fn parse_args() -> Result<Mode, String> {
         } else {
             explicit_author
         };
-        Ok(Mode::Repo {
+        Mode::Repo {
             path,
             author,
             start_date: since_date,
             end_date: until_date,
             explicit_weeks,
             timeframe_desc,
-        })
+        }
     } else if let Some(u) = explicit_user {
-        Ok(Mode::GitHub {
+        Mode::GitHub {
             user: Some(u),
             start_date: since_date,
             end_date: until_date,
             explicit_weeks,
             timeframe_desc,
-        })
+        }
     } else {
-        Ok(Mode::GitHub {
+        Mode::GitHub {
             user: None,
             start_date: since_date,
             end_date: until_date,
             explicit_weeks,
             timeframe_desc,
-        })
-    }
+        }
+    };
+
+    Ok((mode, json_mode))
 }
 
 fn main() {
-    let mode = match parse_args() {
+    let (mode, json_mode) = match parse_args() {
         Ok(m) => m,
         Err(e) => {
             eprintln!("Error: {}", e);
@@ -1013,6 +1051,7 @@ fn main() {
         }
     };
 
+    let is_repo = matches!(mode, Mode::Repo { .. });
     let (result, explicit_weeks) = match mode {
         Mode::GitHub {
             user,
@@ -1044,7 +1083,47 @@ fn main() {
     };
 
     match result {
-        Ok(grid) => render_grid(grid, explicit_weeks),
+        Ok(grid) => {
+            if json_mode {
+                let streaks = calculate_streaks(&grid.weeks);
+                let slice_weeks = if let Some(w) = explicit_weeks {
+                    let start = grid.weeks.len().saturating_sub(w);
+                    &grid.weeks[start..]
+                } else {
+                    &grid.weeks[..]
+                };
+                let json_weeks: Vec<WeekJson> = slice_weeks
+                    .iter()
+                    .map(|w| WeekJson {
+                        days: w.days.iter().flatten().cloned().collect(),
+                    })
+                    .collect();
+                let output = ButternutOutputJson {
+                    source: if is_repo { "repo" } else { "github" },
+                    title_label: grid.title_label,
+                    title_value: grid.title_value,
+                    total_count: grid.total_count,
+                    unit: grid.unit,
+                    timeframe_desc: grid.timeframe_desc,
+                    streaks: StreakStatsJson {
+                        current_streak: streaks.current_streak,
+                        longest_streak: streaks.longest_streak,
+                        today_count: streaks.today_count,
+                        is_active_today: streaks.is_active_today,
+                    },
+                    weeks: json_weeks,
+                };
+                match serde_json::to_string_pretty(&output) {
+                    Ok(s) => println!("{}", s),
+                    Err(e) => {
+                        eprintln!("Error serializing JSON: {}", e);
+                        std::process::exit(1);
+                    }
+                }
+            } else {
+                render_grid(grid, explicit_weeks);
+            }
+        }
         Err(err) => {
             eprintln!("Error: {}", err);
             std::process::exit(1);
@@ -1197,7 +1276,12 @@ mod tests {
                     count: 1,
                     level: 1,
                 }),
-                None, None, None, None, None, None,
+                None,
+                None,
+                None,
+                None,
+                None,
+                None,
             ],
         });
         for _ in 1..=4 {
@@ -1208,15 +1292,26 @@ mod tests {
                         count: 1,
                         level: 1,
                     }),
-                    None, None, None, None, None, None,
+                    None,
+                    None,
+                    None,
+                    None,
+                    None,
+                    None,
                 ],
             });
         }
 
         let header = build_month_header(&weeks);
         // "Oct" must NOT appear as "Oc" or collide with "Nov"
-        assert!(!header.contains("OcNov"), "Header contained collided 'OcNov'");
-        assert!(!header.starts_with("Oc"), "Header started with incomplete 'Oc'");
+        assert!(
+            !header.contains("OcNov"),
+            "Header contained collided 'OcNov'"
+        );
+        assert!(
+            !header.starts_with("Oc"),
+            "Header started with incomplete 'Oc'"
+        );
         assert!(header.contains("Nov"), "Header must contain full 'Nov'");
     }
 }

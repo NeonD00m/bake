@@ -1,7 +1,11 @@
-use std::path::{Path, PathBuf};
 use crate::core::types::ImportEdge;
+use std::path::{Path, PathBuf};
 
-pub fn extract_rust_imports(content: &str, current_file: &Path, project_root: &Path) -> Vec<ImportEdge> {
+pub fn extract_rust_imports(
+    content: &str,
+    current_file: &Path,
+    project_root: &Path,
+) -> Vec<ImportEdge> {
     let mut edges = Vec::new();
 
     for (idx, line) in content.lines().enumerate() {
@@ -26,17 +30,17 @@ pub fn extract_rust_imports(content: &str, current_file: &Path, project_root: &P
         }
 
         // 2. use crate::path; or use super::path; or use self::path;
-        if trimmed.starts_with("use ") || trimmed.starts_with("pub use ") {
-            if let Some(specifier) = parse_use_statement(trimmed) {
-                let resolved = resolve_rust_use(&specifier, current_file, project_root);
-                let is_external = resolved.is_none();
-                edges.push(ImportEdge {
-                    raw_specifier: specifier,
-                    resolved_path: resolved,
-                    is_external,
-                    line: line_num,
-                });
-            }
+        if (trimmed.starts_with("use ") || trimmed.starts_with("pub use "))
+            && let Some(specifier) = parse_use_statement(trimmed)
+        {
+            let resolved = resolve_rust_use(&specifier, current_file, project_root);
+            let is_external = resolved.is_none();
+            edges.push(ImportEdge {
+                raw_specifier: specifier,
+                resolved_path: resolved,
+                is_external,
+                line: line_num,
+            });
         }
     }
 
@@ -104,8 +108,7 @@ fn resolve_rust_mod(mod_name: &str, current_file: &Path) -> Option<PathBuf> {
 fn resolve_rust_use(specifier: &str, current_file: &Path, project_root: &Path) -> Option<PathBuf> {
     let first_part = specifier.split("::").next()?;
 
-    if specifier.starts_with("crate::") {
-        let sub = &specifier["crate::".len()..];
+    if let Some(sub) = specifier.strip_prefix("crate::") {
         let segments: Vec<&str> = sub.split("::").collect();
         if segments.is_empty() {
             return None;
@@ -114,10 +117,9 @@ fn resolve_rust_use(specifier: &str, current_file: &Path, project_root: &Path) -
         // Find crate root (src/lib.rs or src/main.rs)
         let src_dir = find_src_dir(current_file, project_root)?;
         return resolve_in_src_dir(&segments, &src_dir);
-    } else if specifier.starts_with("super::") {
+    } else if let Some(sub) = specifier.strip_prefix("super::") {
         let parent = current_file.parent()?.parent()?;
-        let sub = &specifier["super::".len()..];
-        let segments: Vec<&str> = sub.split("::").collect();
+        let segments: Vec<&str> = sub.trim().split("::").collect();
         return resolve_in_src_dir(&segments, parent);
     }
 
@@ -138,7 +140,7 @@ fn resolve_rust_use(specifier: &str, current_file: &Path, project_root: &Path) -
 fn find_src_dir(file: &Path, _project_root: &Path) -> Option<PathBuf> {
     let mut curr = file.parent();
     while let Some(dir) = curr {
-        if dir.file_name().map_or(false, |name| name == "src") {
+        if dir.file_name().is_some_and(|name| name == "src") {
             return Some(dir.to_path_buf());
         }
         curr = dir.parent();

@@ -28,19 +28,19 @@ const BREAK_TIPS: &[&str] = &[
 const CONFIG_VERSION: u8 = 2;
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
-struct Config {
+pub struct Config {
     #[serde(default)]
-    version: u8,
-    work_mins: u64,
-    short_break_mins: u64,
-    long_break_mins: u64,
-    cycles: u64,
-    bell: bool,
-    notification: bool,
+    pub version: u8,
+    pub work_mins: u64,
+    pub short_break_mins: u64,
+    pub long_break_mins: u64,
+    pub cycles: u64,
+    pub bell: bool,
+    pub notification: bool,
     #[serde(default)]
-    wait: bool,
+    pub wait: bool,
     #[serde(default)]
-    bell_interval_secs: u64,
+    pub bell_interval_secs: u64,
 }
 
 impl Config {
@@ -74,8 +74,8 @@ impl Config {
     pub const FLOW: Self = Self {
         version: CONFIG_VERSION,
         work_mins: 90,
-        short_break_mins: 10,
-        long_break_mins: 10,
+        short_break_mins: 20,
+        long_break_mins: 20,
         cycles: 4,
         bell: false,
         notification: false,
@@ -122,7 +122,7 @@ impl Config {
         if conf.version == CONFIG_VERSION {
             conf
         } else {
-            println!(
+            eprintln!(
                 "Out of date config: version {} =/= {}\nUpdate manually at {} or use `{} save`",
                 conf.version,
                 CONFIG_VERSION,
@@ -193,6 +193,7 @@ fn help_desc(cmd: &str) -> &str {
     match cmd {
         "start" => "starts a pomodoro session at the first work timer",
         "break" => "starts a standalone break timer with the short break duration",
+        "presets" => "shows available pomodoro presets (default, desktime, flow)",
         "save" => "saves specified config settings to the configuration file",
         &_ => "",
     }
@@ -202,6 +203,7 @@ fn help_usage(cmd: &str) -> &str {
     match cmd {
         "start" => "[TASK] [FLAGS]",
         "break" => "[TASK] [FLAGS]",
+        "presets" => "[FLAGS]",
         "save" => "[FLAGS]",
         "help" => "[COMMAND]",
         &_ => "",
@@ -210,6 +212,7 @@ fn help_usage(cmd: &str) -> &str {
 
 fn help_flags() {
     println!("\t-v, --version            prints version information");
+    println!("\t-j, --json               outputs machine-readable JSON");
     println!("\t--config                 prints config json file path---edit more settings here!");
     println!(
         "\t-p, --print              prints the current config settings the program is running with after modifications"
@@ -227,10 +230,14 @@ fn help_flags() {
     println!("\t-b, --bell-off           disables system bell sound on timer completion");
     println!("\t-n, --no-notification    disables desktop notification on timer completion");
     println!("\t-d, --desktime           uses DeskTime base config (52/17 productivity ratio)");
-    println!("\t-f, --flow               uses flow base config (ultradian rhythm, deep work)");
+    println!(
+        "\t-f, --flow               uses flow base config ({}/{} ultradian rhythm)",
+        Config::FLOW.work_mins,
+        Config::FLOW.short_break_mins
+    );
 }
 
-fn do_help(args: &Vec<String>) {
+fn do_help(args: &[String]) {
     if args.len() > 2 {
         // Command-specific help
         let cmd = match_shortcut(args[2].as_str());
@@ -260,6 +267,8 @@ fn do_help(args: &Vec<String>) {
         println!("Commands:");
         println!("\tstart, s                {}", help_desc("start"));
         println!("\tbreak, b                {}", help_desc("break"));
+        println!("\tpresets                 {}", help_desc("presets"));
+        println!("\tsave                    {}", help_desc("save"));
 
         println!("Flags:");
         help_flags();
@@ -284,26 +293,15 @@ fn number_flag(args: &[String], short_flag: &str, long_flag: &str, default: u64)
         .unwrap_or(default)
 }
 
-// fn trigger_bell(conf: &Config) {
-//     // 1. Terminal audio bell
-//     if conf.bell {
-//         print!("\x07");
-//         let _ = io::stdout().flush();
-//         // exit(0)
-//     }
-// }
-
 fn trigger_alert(title: &str, body: &str, conf: &Config) {
-    // 2. Desktop Notification
-    if conf.notification {
-        if let Err(e) = Notification::new()
+    if conf.notification
+        && let Err(e) = Notification::new()
             .summary(title)
             .body(body)
             .appname(CMD_NAME)
             .show()
-        {
-            eprintln!("Error sending notification: {}", e);
-        }
+    {
+        eprintln!("Error sending notification: {}", e);
     }
 }
 
@@ -453,7 +451,7 @@ fn run_timer(
             String::new()
         };
         if add_bell {
-            pause_status.push_str("\x07");
+            pause_status.push('\x07');
         }
 
         let (term_cols, _) = size().unwrap_or((80, 24));
@@ -567,8 +565,13 @@ fn run_pomodoro_session(conf: &Config, task: Option<&str>, mut ago: u64) {
 
 fn main() {
     let args: Vec<String> = env::args().collect();
+    let json_mode = args.iter().any(|arg| arg == "--json" || arg == "-j");
 
     if args.len() < 2 {
+        if json_mode {
+            eprintln!("Error: No command or option provided.");
+            std::process::exit(1);
+        }
         println!("Welcome to Max's pomodoro timer cli!");
         println!("Version - {}\n", env!("CARGO_PKG_VERSION"));
         do_help(&args);
@@ -577,18 +580,11 @@ fn main() {
 
     let mut help = true;
     if args.iter().any(|arg| arg == "--version" || arg == "-v") {
+        if json_mode {
+            println!("{{\"version\":\"{}\"}}", env!("CARGO_PKG_VERSION"));
+            return;
+        }
         println!("Version - {}", env!("CARGO_PKG_VERSION"));
-        help = false;
-    }
-
-    if args.iter().any(|arg| arg == "--config") {
-        println!(
-            "Config Path - {}",
-            Config::config_path()
-                .unwrap_or_else(|| PathBuf::from("No config path available"))
-                .display()
-        );
-        println!("Expected Config Version - {}", CONFIG_VERSION);
         help = false;
     }
 
@@ -613,7 +609,26 @@ fn main() {
     conf.wait = args.iter().any(|arg| arg == "--wait") || conf.wait;
     let ago = number_flag(&args, "-a", "--ago", 0);
 
+    if args.iter().any(|arg| arg == "--config") {
+        if json_mode {
+            println!("{}", serde_json::to_string_pretty(&conf).unwrap());
+            return;
+        }
+        println!(
+            "Config Path - {}",
+            Config::config_path()
+                .unwrap_or_else(|| PathBuf::from("No config path available"))
+                .display()
+        );
+        println!("Expected Config Version - {}", CONFIG_VERSION);
+        help = false;
+    }
+
     if args.iter().any(|arg| arg == "--print" || arg == "-p") {
+        if json_mode {
+            println!("{}", serde_json::to_string_pretty(&conf).unwrap());
+            return;
+        }
         println!(
             "Running with Config:\n\tversion = {}\n\twork_mins = {}\n\tshort_break_mins = {}\n\tlong_break_mins = {}\n\tcycles = {}\n\tbell = {}\n\tnotification = {}\n\twait = {}\n\tbell_interval_secs = {}",
             conf.version,
@@ -625,10 +640,45 @@ fn main() {
             conf.notification,
             conf.wait,
             conf.bell_interval_secs
-        )
+        );
+        help = false;
     }
 
-    match match_shortcut(args[1].as_str()) {
+    let subcmd = match_shortcut(args[1].as_str());
+    match subcmd {
+        "presets" => {
+            if json_mode {
+                let presets = serde_json::json!({
+                    "default": Config::DEFAULT,
+                    "desktime": Config::DESKTIME,
+                    "flow": Config::FLOW,
+                });
+                println!("{}", serde_json::to_string_pretty(&presets).unwrap());
+            } else {
+                println!("=== Palmtree Productivity Presets ===");
+                println!(
+                    "  default:  work={}m, short_break={}m, long_break={}m, cycles={}",
+                    Config::DEFAULT.work_mins,
+                    Config::DEFAULT.short_break_mins,
+                    Config::DEFAULT.long_break_mins,
+                    Config::DEFAULT.cycles
+                );
+                println!(
+                    "  desktime: work={}m, short_break={}m, long_break={}m, cycles={}",
+                    Config::DESKTIME.work_mins,
+                    Config::DESKTIME.short_break_mins,
+                    Config::DESKTIME.long_break_mins,
+                    Config::DESKTIME.cycles
+                );
+                println!(
+                    "  flow:     work={}m, short_break={}m, long_break={}m, cycles={}",
+                    Config::FLOW.work_mins,
+                    Config::FLOW.short_break_mins,
+                    Config::FLOW.long_break_mins,
+                    Config::FLOW.cycles
+                );
+            }
+        }
         "start" => {
             let piped_task = get_piped_task();
             let task = if let Some(t) = &piped_task {
@@ -668,7 +718,7 @@ fn main() {
         }
         "help" => do_help(&args),
         &_ => {
-            if help {
+            if help && !json_mode {
                 do_help(&args)
             }
         }

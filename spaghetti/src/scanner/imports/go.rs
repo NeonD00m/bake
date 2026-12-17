@@ -1,5 +1,5 @@
-use std::path::{Path, PathBuf};
 use crate::core::types::ImportEdge;
+use std::path::{Path, PathBuf};
 
 pub fn extract_go_imports(
     content: &str,
@@ -40,8 +40,8 @@ pub fn extract_go_imports(
             continue;
         }
 
-        if trimmed.starts_with("import ") {
-            let rest = trimmed["import ".len()..].trim();
+        if let Some(stripped) = trimmed.strip_prefix("import ") {
+            let rest = stripped.trim();
             if let Some(specifier) = extract_quoted_string(rest) {
                 let resolved = resolve_go_import(&specifier, current_file, project_root);
                 let is_external = resolved.is_none();
@@ -60,31 +60,27 @@ pub fn extract_go_imports(
 
 fn extract_quoted_string(line: &str) -> Option<String> {
     for quote in &['"', '`'] {
-        if let Some(start) = line.find(*quote) {
-            if let Some(end) = line[start + 1..].find(*quote) {
-                return Some(line[start + 1..start + 1 + end].to_string());
-            }
+        if let Some(start) = line.find(*quote)
+            && let Some(end) = line[start + 1..].find(*quote)
+        {
+            return Some(line[start + 1..start + 1 + end].to_string());
         }
     }
     None
 }
 
-fn resolve_go_import(
-    specifier: &str,
-    current_file: &Path,
-    project_root: &Path,
-) -> Option<PathBuf> {
+fn resolve_go_import(specifier: &str, current_file: &Path, project_root: &Path) -> Option<PathBuf> {
     // Relative imports: ./foo or ../foo
-    if specifier.starts_with("./") || specifier.starts_with("../") {
-        if let Some(parent) = current_file.parent() {
-            let candidate_dir = parent.join(specifier);
-            if candidate_dir.is_dir() {
-                return Some(candidate_dir);
-            }
-            let candidate_file = parent.join(format!("{}.go", specifier));
-            if candidate_file.is_file() {
-                return Some(candidate_file);
-            }
+    if (specifier.starts_with("./") || specifier.starts_with("../"))
+        && let Some(parent) = current_file.parent()
+    {
+        let candidate_dir = parent.join(specifier);
+        if candidate_dir.is_dir() {
+            return Some(candidate_dir);
+        }
+        let candidate_file = parent.join(format!("{}.go", specifier));
+        if candidate_file.is_file() {
+            return Some(candidate_file);
         }
     }
 

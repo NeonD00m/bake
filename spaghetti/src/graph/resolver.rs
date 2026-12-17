@@ -1,6 +1,6 @@
+use crate::core::types::FileNode;
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
-use crate::core::types::FileNode;
 
 pub struct PathResolver {
     canonical_map: HashMap<PathBuf, usize>,
@@ -23,10 +23,10 @@ impl PathResolver {
         if let Some(&idx) = self.canonical_map.get(target_path) {
             return Some(idx);
         }
-        if let Ok(canon) = target_path.canonicalize() {
-            if let Some(&idx) = self.canonical_map.get(&canon) {
-                return Some(idx);
-            }
+        if let Ok(canon) = target_path.canonicalize()
+            && let Some(&idx) = self.canonical_map.get(&canon)
+        {
+            return Some(idx);
         }
         None
     }
