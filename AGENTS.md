@@ -31,10 +31,14 @@ rust_practice/
 │   │   │── core.rs         # JSON persistence and task print formatting
 │   │   └── scanner.rs      # handles scanning files for todo comments
 │   └── Cargo.toml
-├── pomodoro/
+├── palmtree/
 │   ├── src/
 │   │   └── main.rs         # Timer loop, crossterm UI, notification alerts
 │   └── Cargo.toml
+├── spaghetti/
+├── butternut/
+├── bake-mcp/
+├── Cargo.toml
 └── README.md
 ```
 

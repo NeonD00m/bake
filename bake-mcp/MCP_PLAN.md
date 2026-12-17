@@ -1,4 +1,9 @@
-# Implementation Plan: `bake-mcp` (Bake Productivity Suite Agent Bridge)
+# HISTORICAL
+
+This document records the original design for Bake MCP. See the [Bake MCP README](README.md)
+for current installation, client setup, companion lookup, and command deadlines.
+
+## Implementation Plan: `bake-mcp` (Bake Productivity Suite Agent Bridge)
 
 ## 1. Overview & Architectural Goals
 `bake-mcp` is an independent, dedicated MCP server daemon for the **Bake Productivity Suite** (`todo`, `palmtree`, `spaghetti`, `butternut`). It connects AI coding assistants (Claude Desktop, Antigravity, Cursor, Codex) to the user's local terminal tools via the Model Context Protocol (MCP) running over standard I/O (`stdio`).
@@ -104,13 +109,13 @@ Every CLI utility in the Bake suite exposes a standardized, machine-readable con
   ```json
   [
     {
-      "path": "C:/Projects/rust_practice/todoCli/my_todo.json",
+      "path": "<checkout>/todoCli/my_todo.json",
       "total_tasks": 9,
       "incomplete_tasks": 0,
       "completed_tasks": 9
     },
     {
-      "path": "C:/Projects/rust_practice/spaghetti/my_todo.json",
+      "path": "<checkout>/spaghetti/my_todo.json",
       "total_tasks": 4,
       "incomplete_tasks": 0,
       "completed_tasks": 4
@@ -159,14 +164,19 @@ Every CLI utility in the Bake suite exposes a standardized, machine-readable con
 - **Symbol Extraction:** `--outline` / `--symbols` (extracts structs, traits, classes, interfaces).
 
 ##### CLI Subcommands & JSON Output Schemas:
-* `spaghetti tree [PATH] --json [--dep] [--short] [--loc] [--symbols] [-l <LANGS>] [--include <EXTS>]`:
+* `spaghetti tree [PATH] --json [--dep] [--short] [--loc] [--symbols] [-l <LANGS>] [--include <EXTS>]`
+  returns a file inventory. Request `--loc` or `--symbols` to include those
+  fields. Request `--dep` for import counts and resolved direct local targets
+  within the scan. Each import matches a file's `rel_path`. With `--short`,
+  each entry omits `path` and keeps its full scan-relative `rel_path`.
+  For example, with `--dep --loc --symbols`:
   ```json
   {
-    "total_files": 42,
-    "ignored_count": 15,
+    "total_files": 2,
+    "ignored_count": 0,
     "files": [
       {
-        "path": "C:/Projects/rust_practice/spaghetti/src/main.rs",
+        "path": "<checkout>/spaghetti/src/main.rs",
         "rel_path": "src/main.rs",
         "language": "Rust",
         "sloc": 355,
@@ -175,12 +185,41 @@ Every CLI utility in the Bake suite exposes a standardized, machine-readable con
           { "name": "main", "kind": "fn", "line": 60 }
         ],
         "in_degree": 0,
-        "out_degree": 5
+        "out_degree": 1,
+        "imports": ["src/worker.rs"]
+      },
+      {
+        "path": "<checkout>/spaghetti/src/worker.rs",
+        "rel_path": "src/worker.rs",
+        "language": "Rust",
+        "sloc": 19,
+        "symbols": [],
+        "in_degree": 1,
+        "out_degree": 0,
+        "imports": []
       }
     ]
   }
   ```
-* `spaghetti loc [PATH] --json [--flat] [--limit <N>]`:
+* `spaghetti loc [PATH] --json [--flat] [--limit <N>]` returns language groups
+  by default, ranked by total SLOC. The limit applies per group, and totals
+  include all matching files.
+  ```json
+  {
+    "total_sloc": 8420,
+    "groups": [
+      {
+        "language": "Rust",
+        "total_sloc": 8420,
+        "total_files": 42,
+        "files": [
+          { "rel_path": "src/main.rs", "language": "Rust", "sloc": 355 }
+        ]
+      }
+    ]
+  }
+  ```
+  With `--flat`, the limit applies to the global ranking.
   ```json
   {
     "total_sloc": 8420,
@@ -286,13 +325,14 @@ Every CLI utility in the Bake suite exposes a standardized, machine-readable con
 
 `bake-mcp` includes a `SuiteDetector` service that checks which tools are available at runtime.
 
-### Discovery Algorithm
+### Historical Discovery Algorithm
 1. **Search Order:**
    - Explicit environment override (e.g. `BAKE_TODO_BIN`, `BAKE_SPAGHETTI_BIN`, `BAKE_BUTTERNUT_BIN`, `BAKE_PALMTREE_BIN`).
    - Sibling workspace build artifacts (`../target/release/<tool>` or `../target/debug/<tool>`).
    - System `PATH` resolution via `which` or standard binary lookups.
 2. **Validation Probe:**
-   Runs `<binary> --version` with a 500ms timeout to confirm executable health and compatibility.
+   The original proposal used 500 ms for `<binary> --version`. The current server
+   uses a two-second deadline per companion. See the [current lookup order](README.md#troubleshooting).
 
 ### Handling Uninstalled Tools
 1. **Meta-Tool `bake_suite_info`:**
@@ -300,9 +340,9 @@ Every CLI utility in the Bake suite exposes a standardized, machine-readable con
    ```json
    {
      "tools": {
-       "todo": { "installed": true, "version": "0.9.0", "path": "C:/Users/user/.cargo/bin/todo.exe" },
-       "spaghetti": { "installed": true, "version": "0.2.0", "path": "C:/Users/user/.cargo/bin/spaghetti.exe" },
-       "butternut": { "installed": true, "version": "0.2.0", "path": "C:/Users/user/.cargo/bin/butternut.exe" },
+       "todo": { "installed": true, "version": "0.9.0", "path": "<cargo-bin>/todo" },
+       "spaghetti": { "installed": true, "version": "0.2.0", "path": "<cargo-bin>/spaghetti" },
+       "butternut": { "installed": true, "version": "0.2.0", "path": "<cargo-bin>/butternut" },
        "palmtree": { "installed": false, "version": null, "path": null }
      }
    }
@@ -535,15 +575,15 @@ anyhow = "1.0"
 ### C. Spaghetti Tools (`tools/spaghetti_tools.rs`)
 
 #### 1. `spaghetti_tree`
-* **Description:** Generates an architectural code tree or import dependency graph with SLOC, symbols, compact basenames, and language/extension filters.
+* **Description:** Lists code files for navigation, with optional source line counts, symbol locations, and direct local import targets.
 * **Parameters (`SpaghettiTreeRequest`):**
   ```rust
   #[derive(Deserialize, JsonSchema)]
   #[schemars(transform = nullable_to_anyof)]
   pub struct SpaghettiTreeRequest {
       pub path: Option<String>,              // Target directory (default: current dir)
-      pub dep: Option<bool>,                 // Logical import dependency graph mode
-      pub short: Option<bool>,               // Compact basenames (reduces mod.rs clutter)
+      pub dep: Option<bool>,                 // Include direct local import paths and counts
+      pub short: Option<bool>,               // Keep only the scan-relative path
       pub loc: Option<bool>,                 // Include physical SLOC per file
       pub symbols: Option<bool>,             // Extract symbols (structs, traits, classes)
       pub languages: Option<Vec<String>>,    // Filter by language (c, cpp, py, js, ts, lua, rs, go, java, php, hs, html, css)
@@ -563,7 +603,7 @@ anyhow = "1.0"
   pub struct SpaghettiLocRequest {
       pub path: Option<String>,
       pub flat: Option<bool>,                // Flatten ranking into global table
-      pub limit: Option<usize>,              // Return top N largest files
+      pub limit: Option<usize>,              // Top N files per language, or overall with flat
       pub languages: Option<Vec<String>>,
       pub extensions: Option<Vec<String>>,
       pub include_extensions: Option<Vec<String>>,
@@ -602,7 +642,7 @@ anyhow = "1.0"
       pub path: Option<String>,              // Path to Git repo (defaults to current dir)
       pub author: Option<String>,            // Specific commit author name or email
       pub me: Option<bool>,                  // Filter to local git user (user.name)
-      pub all_authors: Option<bool>,         // Include all contributors (default: true)
+      pub all_authors: Option<bool>,         // Explicitly override author/me filters
       pub year: Option<i32>,                 // Filter to specific year (e.g. 2026)
       pub since: Option<String>,             // Start date (YYYY-MM-DD)
       pub until: Option<String>,             // End date (YYYY-MM-DD)
@@ -697,17 +737,7 @@ anyhow = "1.0"
 3. Wire graceful fallbacks for missing CLI binaries.
 
 ### Phase 4: Integration Verification
-1. Register `bake-mcp` in local agent configs (`~/.gemini/antigravity/mcp.json` or Claude Desktop):
-   ```json
-   {
-     "mcpServers": {
-       "bake": {
-         "command": "cargo",
-         "args": ["run", "--release", "--manifest-path", "rust_practice/bake-mcp/Cargo.toml"]
-       }
-     }
-   }
-   ```
+1. Register `bake-mcp` using the [client setup guide](README.md#connect-your-client).
 2. Verify end-to-end tool flows:
    - *"Check my daily streak with butternut and report my current progress."*
    - *"Find the largest god-file using spaghetti, then create a todo item in my personal list to refactor it."*

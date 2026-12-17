@@ -46,6 +46,9 @@ imported tasks while getting JSON output.
 
 ## Choose a list
 
+Todo stores attachment paths relative to the list's directory for files underneath
+it or elsewhere in the same Git checkout.
+
 By default, `todo` uses `my_todo.json` in the current directory or finds an
 existing copy in a parent directory. Set `TODO_FILE` to use an existing file
 as the default. Use `--path` to select a specific file or project directory,
@@ -55,6 +58,9 @@ and `--personal` to use `my_todo.json` in your home directory.
 todo list --path ./my_todo.json
 todo new book a dentist appointment --personal
 ```
+
+Writes leave a `.todo-lock` file beside the list. Keep it in place so terminal
+and MCP commands can coordinate writes to that list.
 
 ## Use from scripts
 

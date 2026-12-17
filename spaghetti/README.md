@@ -25,6 +25,13 @@ spaghetti print . --lang rust
 including cycle annotations. `loc` ranks files by size, grouped by language
 unless you pass `--flat`. `print` writes one file path per line.
 
+For automated navigation, start with `spaghetti tree PATH --json --short --depth 1`.
+Each row keeps its path relative to the scan directory, so identical basenames
+stay distinguishable. Add `--loc` for source line counts or `--symbols` for
+names, kinds, and one-based source lines. Add `--dep` to follow direct local
+imports whose targets are also in the scan. JSON includes these details only
+when requested. `spaghetti_tree` in Bake MCP exposes the same options.
+
 Tree file names are colored by language in a terminal. Use `--color-distinct`
 to assign colors by relative path from the existing palette, including when
 redirecting output. `NO_COLOR` disables default colors, and `--no-color` takes
