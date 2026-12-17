@@ -33,15 +33,16 @@ pub struct McpServer {
 
 impl McpServer {
     fn require_bin(&self, name: &str) -> Result<PathBuf, McpError> {
-        self.detector.find_binary(name).ok_or_else(|| {
-            McpError::internal_error(
-                format!(
-                    "Tool '{}' is not installed or not found. Install it with: cargo install --path <path_to_{}>",
-                    name, name
-                ),
-                None,
-            )
-        })
+        self.detector
+            .find_binary(name)
+            .map_err(|error| McpError::internal_error(error, None))?
+            .ok_or_else(|| {
+                let env_key = crate::detector::override_key(name);
+                McpError::internal_error(
+                    format!("Tool '{name}' is not installed or not found. Install it beside bake-mcp or on PATH, or set {env_key} to its absolute executable path."),
+                    None,
+                )
+            })
     }
 }
 
@@ -469,24 +470,16 @@ impl McpServer {
     }
 
     #[tool(
-        description = "Resolves a task from todo formatted specifically for pipe-driving palmtree focus sessions (todo print <id> | palmtree start)."
+        description = "Resolves a todo task and returns one copyable command to start an interactive Palmtree session in the selected shell."
     )]
     async fn palm_prepare_task(
         &self,
         params: Parameters<PalmPrepareTaskRequest>,
     ) -> Result<CallToolResult, McpError> {
-        let params = params.0;
         let bin = self.require_bin("palmtree")?;
         let todo_bin = self.require_bin("todo")?;
         let adapter = PalmtreeAdapter::new(&bin);
-        let res = adapter
-            .prepare_task(
-                params.task_id,
-                params.path.as_deref(),
-                params.personal.unwrap_or(false),
-                &todo_bin,
-            )
-            .await?;
+        let res = adapter.prepare_task(&params.0, &todo_bin).await?;
         Ok(CallToolResult::success(vec![ContentBlock::text(res)]))
     }
 }
@@ -496,7 +489,10 @@ impl ServerHandler for McpServer {
     fn get_info(&self) -> rmcp::model::ServerInfo {
         ServerInfo::new(ServerCapabilities::builder().enable_tools().build())
             .with_protocol_version(ProtocolVersion::V_2025_06_18)
-            .with_server_info(Implementation::from_build_env())
+            .with_server_info(Implementation::new(
+                env!("CARGO_PKG_NAME"),
+                env!("CARGO_PKG_VERSION"),
+            ))
             .with_instructions(
                 "I manage the Bake Productivity Suite (todo, palmtree, spaghetti, butternut).
 Start by running `bake_suite_info` to detect which CLI tools are installed and available on this machine."

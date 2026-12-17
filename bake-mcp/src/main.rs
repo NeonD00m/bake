@@ -35,7 +35,11 @@ async fn main() -> anyhow::Result<()> {
                         tool.path.as_deref().unwrap_or("unknown")
                     );
                 } else {
-                    println!("  [✗] {:12} (not installed / not found in PATH)", name);
+                    let reason = tool
+                        .lookup_error
+                        .as_deref()
+                        .unwrap_or("not installed / not found");
+                    println!("  [✗] {name:12} ({reason})");
                 }
             }
         }
@@ -50,6 +54,10 @@ async fn main() -> anyhow::Result<()> {
         println!("    -d, --detect, --status    Probe and display installed suite tools in terminal");
         println!("    -h, --help                Print help information");
         println!("    -v, --version             Print version information\n");
+        println!("ENVIRONMENT:");
+        println!(
+            "    BAKE_DEV_LOOKUP=1          Search workspace builds after the normal lookup\n"
+        );
         println!("DEFAULT:");
         println!("    Runs the MCP JSON-RPC server on stdio for AI agent connections.");
         return Ok(());
