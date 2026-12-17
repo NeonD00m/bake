@@ -20,15 +20,24 @@ pub async fn run_cli_command(
     cmd.stdout(Stdio::piped());
     cmd.stderr(Stdio::piped());
 
-    let child = cmd
-        .spawn()
-        .map_err(|e| McpError::internal_error(format!("Failed to spawn {}: {}", bin_path.display(), e), None))?;
+    let child = cmd.spawn().map_err(|e| {
+        McpError::internal_error(
+            format!("Failed to spawn {}: {}", bin_path.display(), e),
+            None,
+        )
+    })?;
 
     let output = match timeout(Duration::from_secs(timeout_secs), child.wait_with_output()).await {
-        Ok(res) => res.map_err(|e| McpError::internal_error(format!("Process execution error: {}", e), None))?,
+        Ok(res) => res.map_err(|e| {
+            McpError::internal_error(format!("Process execution error: {}", e), None)
+        })?,
         Err(_) => {
             return Err(McpError::internal_error(
-                format!("Process execution timed out after {} seconds: {}", timeout_secs, bin_path.display()),
+                format!(
+                    "Process execution timed out after {} seconds: {}",
+                    timeout_secs,
+                    bin_path.display()
+                ),
                 None,
             ));
         }
@@ -42,7 +51,10 @@ pub async fn run_cli_command(
         } else if !stdout.trim().is_empty() {
             stdout.trim().to_string()
         } else {
-            format!("Process exited with status code: {:?}", output.status.code())
+            format!(
+                "Process exited with status code: {:?}",
+                output.status.code()
+            )
         };
         return Err(McpError::internal_error(detail, None));
     }

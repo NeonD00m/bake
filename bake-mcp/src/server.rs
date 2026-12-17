@@ -175,9 +175,7 @@ impl McpServer {
         Ok(CallToolResult::success(vec![ContentBlock::text(res)]))
     }
 
-    #[tool(
-        description = "Deletes tasks by ID or by query matching."
-    )]
+    #[tool(description = "Deletes tasks by ID or by query matching.")]
     async fn todo_delete(
         &self,
         params: Parameters<TodoMutationRequest>,
@@ -198,9 +196,7 @@ impl McpServer {
         Ok(CallToolResult::success(vec![ContentBlock::text(res)]))
     }
 
-    #[tool(
-        description = "Adds or removes tags from existing tasks."
-    )]
+    #[tool(description = "Adds or removes tags from existing tasks.")]
     async fn todo_tag_manage(
         &self,
         params: Parameters<TodoTagManageRequest>,
@@ -221,9 +217,7 @@ impl McpServer {
         Ok(CallToolResult::success(vec![ContentBlock::text(res)]))
     }
 
-    #[tool(
-        description = "Attaches or detaches file paths to/from a task."
-    )]
+    #[tool(description = "Attaches or detaches file paths to/from a task.")]
     async fn todo_file_attach(
         &self,
         params: Parameters<TodoFileAttachRequest>,
@@ -259,9 +253,7 @@ impl McpServer {
         Ok(CallToolResult::success(vec![ContentBlock::text(res)]))
     }
 
-    #[tool(
-        description = "Scans codebase source files for // TODO: comments to convert or review."
-    )]
+    #[tool(description = "Scans codebase source files for // TODO: comments to convert or review.")]
     async fn todo_scan(
         &self,
         params: Parameters<TodoScanRequest>,

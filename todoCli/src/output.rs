@@ -1,6 +1,6 @@
 use crate::core::*;
-use std::io::{IsTerminal, stdout};
 use std::cmp;
+use std::io::{IsTerminal, stdout};
 
 fn is_piping() -> bool {
     !stdout().is_terminal()
@@ -238,7 +238,8 @@ pub fn list_task(mut args: Vec<String>, targets: &[TodoTarget], json_mode: bool)
     if json_mode {
         let mut all_tasks = Vec::new();
         for target in targets {
-            let visible_tasks = query_tasks(get_tasks(&target.path), query.clone(), exceptions.clone());
+            let visible_tasks =
+                query_tasks(get_tasks(&target.path), query.clone(), exceptions.clone());
             let path_str = target.path.to_string_lossy().replace('\\', "/");
             let include_path = targets.len() > 1 || target.is_personal;
             for (original_index, task) in visible_tasks {
@@ -248,7 +249,11 @@ pub fn list_task(mut args: Vec<String>, targets: &[TodoTarget], json_mode: bool)
                     completed: task.completed,
                     tags: task.tags,
                     files: task.files,
-                    path: if include_path { Some(path_str.clone()) } else { None },
+                    path: if include_path {
+                        Some(path_str.clone())
+                    } else {
+                        None
+                    },
                 });
             }
         }
@@ -308,8 +313,7 @@ pub fn list_task(mut args: Vec<String>, targets: &[TodoTarget], json_mode: bool)
     // Multiple targets
     let mut total_tasks = 0;
     for target in targets {
-        let visible_tasks =
-            query_tasks(get_tasks(&target.path), query.clone(), exceptions.clone());
+        let visible_tasks = query_tasks(get_tasks(&target.path), query.clone(), exceptions.clone());
         if visible_tasks.is_empty() {
             continue;
         }

@@ -112,7 +112,16 @@ impl<'a> TodoAdapter<'a> {
         path: Option<&str>,
         personal: bool,
     ) -> Result<String, McpError> {
-        self.mutation("complete", task_ids, query_tag, query_not_tag, query_search, path, personal).await
+        self.mutation(
+            "complete",
+            task_ids,
+            query_tag,
+            query_not_tag,
+            query_search,
+            path,
+            personal,
+        )
+        .await
     }
 
     pub async fn undo(
@@ -124,7 +133,16 @@ impl<'a> TodoAdapter<'a> {
         path: Option<&str>,
         personal: bool,
     ) -> Result<String, McpError> {
-        self.mutation("undo", task_ids, query_tag, query_not_tag, query_search, path, personal).await
+        self.mutation(
+            "undo",
+            task_ids,
+            query_tag,
+            query_not_tag,
+            query_search,
+            path,
+            personal,
+        )
+        .await
     }
 
     pub async fn delete(
@@ -136,7 +154,16 @@ impl<'a> TodoAdapter<'a> {
         path: Option<&str>,
         personal: bool,
     ) -> Result<String, McpError> {
-        self.mutation("delete", task_ids, query_tag, query_not_tag, query_search, path, personal).await
+        self.mutation(
+            "delete",
+            task_ids,
+            query_tag,
+            query_not_tag,
+            query_search,
+            path,
+            personal,
+        )
+        .await
     }
 
     async fn mutation(
@@ -184,7 +211,11 @@ impl<'a> TodoAdapter<'a> {
         run_cli_command(self.bin_path, &args, 5).await
     }
 
-    pub async fn discover(&self, root_path: Option<&str>, depth: Option<u32>) -> Result<String, McpError> {
+    pub async fn discover(
+        &self,
+        root_path: Option<&str>,
+        depth: Option<u32>,
+    ) -> Result<String, McpError> {
         let mut args = vec!["discover", "--json"];
         let depth_str;
 

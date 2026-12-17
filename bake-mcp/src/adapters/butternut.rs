@@ -107,13 +107,16 @@ impl<'a> ButternutAdapter<'a> {
         username: Option<&str>,
     ) -> Result<String, McpError> {
         let raw_json = if let Some(u) = username {
-            self.github_activity(Some(u), None, None, None, Some(4)).await?
+            self.github_activity(Some(u), None, None, None, Some(4))
+                .await?
         } else {
-            self.repo_activity(path, None, false, true, None, None, None, Some(4)).await?
+            self.repo_activity(path, None, false, true, None, None, None, Some(4))
+                .await?
         };
 
-        let parsed: Value = serde_json::from_str(&raw_json)
-            .map_err(|e| McpError::internal_error(format!("Failed to parse butternut output: {}", e), None))?;
+        let parsed: Value = serde_json::from_str(&raw_json).map_err(|e| {
+            McpError::internal_error(format!("Failed to parse butternut output: {}", e), None)
+        })?;
 
         let streaks = &parsed["streaks"];
         let is_active = streaks["is_active_today"].as_bool().unwrap_or(false);
@@ -122,7 +125,10 @@ impl<'a> ButternutAdapter<'a> {
         let today_count = streaks["today_count"].as_u64().unwrap_or(0);
 
         let status_message = if is_active {
-            format!("Streak active! {} days in a row ({} contributions today).", current, today_count)
+            format!(
+                "Streak active! {} days in a row ({} contributions today).",
+                current, today_count
+            )
         } else {
             format!("Streak inactive today. Last streak was {} days.", current)
         };
