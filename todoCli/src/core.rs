@@ -7,9 +7,11 @@ use std::{
     path::{Path, PathBuf},
     process,
     sync::atomic::{AtomicU64, Ordering},
+    thread,
+    time::{Duration, Instant},
 };
 
-#[derive(Serialize, Deserialize, Debug, Clone)]
+#[derive(Serialize, Deserialize, Debug, Clone, PartialEq, Eq)]
 pub struct Task {
     pub text: String,
     pub completed: bool,
@@ -323,15 +325,161 @@ pub fn get_tasks(path: &Path) -> Vec<Task> {
     }
 }
 
-pub fn save_tasks(tasks: Vec<Task>, path: &Path) {
-    let path = path_to_file(path);
-    let result = replace_file(&path, |file| {
-        let json = serde_json::to_vec_pretty(&tasks)?;
-        file.write_all(&json)
-    });
-    if let Err(error) = result {
-        panic!("Error saving todo file '{}': {error}", path.display());
+pub struct ListWrite {
+    path: PathBuf,
+    _lock: fs::File,
+}
+
+impl ListWrite {
+    pub fn lock(path: &Path) -> Self {
+        list_io(path, Self::acquire(&path_to_file(path), true))
     }
+
+    fn acquire(path: &Path, create_parent: bool) -> io::Result<Self> {
+        // Leave time to commit before the MCP subprocess deadline.
+        const LOCK_WAIT: Duration = Duration::from_secs(3);
+        const RETRY_INTERVAL: Duration = Duration::from_millis(10);
+
+        if create_parent {
+            fs::create_dir_all(list_parent(path))?;
+        }
+        let deadline = Instant::now() + LOCK_WAIT;
+        loop {
+            let resolved = resolve_list_path(path)?;
+            let mut lock_name = resolved
+                .file_name()
+                .ok_or_else(|| {
+                    io::Error::new(io::ErrorKind::InvalidInput, "missing list filename")
+                })?
+                .to_os_string();
+            lock_name.push(".todo-lock");
+            // Keep this file in place so all waiters lock the same file, even across saves.
+            let lock = fs::OpenOptions::new()
+                .write(true)
+                .create(true)
+                .truncate(false)
+                .open(resolved.with_file_name(lock_name))?;
+            loop {
+                match lock.try_lock() {
+                    Ok(()) => break,
+                    Err(fs::TryLockError::Error(error)) => return Err(error),
+                    Err(fs::TryLockError::WouldBlock) => {
+                        let remaining = deadline.saturating_duration_since(Instant::now());
+                        if remaining.is_zero() {
+                            return Err(io::Error::new(
+                                io::ErrorKind::WouldBlock,
+                                "list is busy; try again",
+                            ));
+                        }
+                        thread::sleep(RETRY_INTERVAL.min(remaining));
+                    }
+                }
+            }
+            // A concurrent clean may have removed a symlink while this writer waited.
+            if resolve_list_path(path)? == resolved {
+                return Ok(Self {
+                    path: resolved,
+                    _lock: lock,
+                });
+            }
+        }
+    }
+
+    pub fn load(&self) -> Vec<Task> {
+        list_io(&self.path, read_task_file(&self.path))
+    }
+
+    pub fn save(self, tasks: &[Task]) {
+        list_io(&self.path, save_tasks(tasks, &self.path));
+    }
+}
+
+fn list_parent(path: &Path) -> &Path {
+    path.parent()
+        .filter(|parent| !parent.as_os_str().is_empty())
+        .unwrap_or_else(|| Path::new("."))
+}
+
+fn resolve_list_path(path: &Path) -> io::Result<PathBuf> {
+    match path.canonicalize() {
+        Ok(resolved) => Ok(resolved),
+        Err(error) if error.kind() == io::ErrorKind::NotFound => {
+            let name = path.file_name().ok_or(error)?;
+            Ok(list_parent(path).canonicalize()?.join(name))
+        }
+        Err(error) => Err(error),
+    }
+}
+
+pub fn remove_list(path: &Path) -> io::Result<()> {
+    let path = path_to_file(path);
+    let _list = ListWrite::acquire(&path, false)?;
+    fs::remove_file(path)
+}
+
+fn list_io<T>(path: &Path, result: io::Result<T>) -> T {
+    result.unwrap_or_else(|error| {
+        eprintln!("Error accessing todo list '{}': {error}", path.display());
+        process::exit(1);
+    })
+}
+
+pub fn list_changed(path: &Path) -> ! {
+    eprintln!(
+        "Todo list '{}' changed while waiting for input; review the list and try again.",
+        path.display()
+    );
+    process::exit(1);
+}
+
+pub fn selection_is_current(
+    preview: &[Task],
+    current: &[Task],
+    indices: impl IntoIterator<Item = usize>,
+) -> bool {
+    if preview == current {
+        return true;
+    }
+
+    // Equal duplicate tasks have no stable identity once the list changes.
+    let is_unique = |tasks: &[Task], selected: &Task| {
+        tasks
+            .iter()
+            .filter(|task| *task == selected)
+            .take(2)
+            .count()
+            == 1
+    };
+    indices
+        .into_iter()
+        .all(|index| match (preview.get(index), current.get(index)) {
+            (None, None) => true,
+            (Some(before), Some(after)) if before == after => {
+                is_unique(preview, before) && is_unique(current, after)
+            }
+            _ => false,
+        })
+}
+
+pub fn preview_tasks(path: &Path) -> Vec<Task> {
+    let path = path_to_file(path);
+    list_io(&path, read_task_file(&path))
+}
+
+fn read_task_file(path: &Path) -> io::Result<Vec<Task>> {
+    match fs::read_to_string(path) {
+        Ok(content) => serde_json::from_str(&content)
+            .map_err(|error| io::Error::new(io::ErrorKind::InvalidData, error)),
+        Err(error) if error.kind() == io::ErrorKind::NotFound => Ok(Vec::new()),
+        Err(error) => Err(error),
+    }
+}
+
+fn save_tasks(tasks: &[Task], path: &Path) -> io::Result<()> {
+    replace_file(path, |file| {
+        let json = serde_json::to_vec_pretty(tasks)?;
+        file.write_all(&json)
+    })
 }
 
 fn replace_file(
@@ -359,10 +507,7 @@ fn replace_file(
         ));
     }
 
-    let parent = path
-        .parent()
-        .filter(|parent| !parent.as_os_str().is_empty())
-        .unwrap_or_else(|| Path::new("."));
+    let parent = list_parent(&path);
     fs::create_dir_all(parent)?;
 
     let mut options = fs::OpenOptions::new();
@@ -464,7 +609,7 @@ mod tests {
         let directory = env::temp_dir().join(format!("todo-test-{}-{unique_id}", process::id()));
         fs::create_dir(&directory)?;
         let path = directory.join(FILE_NAME);
-        save_tasks(vec![], &path);
+        save_tasks(&[], &path)?;
 
         let failed_save = replace_file(&path, |file| {
             file.write_all(b"[{")?;
@@ -474,14 +619,14 @@ mod tests {
         let files_after_failure = fs::read_dir(&directory)?.count();
 
         save_tasks(
-            vec![Task {
+            &[Task {
                 text: "Updated task".into(),
                 completed: false,
                 tags: vec![],
                 files: vec![],
             }],
             &path,
-        );
+        )?;
         let updated = get_tasks(&path);
         fs::remove_file(&path)?;
         fs::remove_dir(&directory)?;

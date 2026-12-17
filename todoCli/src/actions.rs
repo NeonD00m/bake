@@ -2,7 +2,6 @@ use crate::core::*;
 use crate::output::*;
 use rustyline::{DefaultEditor, error::ReadlineError};
 use std::{
-    fs,
     io::{Write, stdin, stdout},
     path::{Path, PathBuf},
 };
@@ -108,7 +107,8 @@ pub fn new_task(mut args: Vec<String>, targets: &[TodoTarget], json_mode: bool) 
                 .map(|f| get_relative_to_todo(f, &target.path))
                 .collect();
 
-            let mut tasks = get_tasks(&target.path);
+            let list = ListWrite::lock(&target.path);
+            let mut tasks = list.load();
             tasks.push(Task {
                 text: text.clone(),
                 completed: false,
@@ -116,7 +116,7 @@ pub fn new_task(mut args: Vec<String>, targets: &[TodoTarget], json_mode: bool) 
                 files: target_files.clone(),
             });
             let new_id = tasks.len() - 1;
-            save_tasks(tasks, &target.path);
+            list.save(&tasks);
 
             created_tasks.push(crate::json_output::TaskJson {
                 id: new_id,
@@ -176,7 +176,8 @@ pub fn new_task(mut args: Vec<String>, targets: &[TodoTarget], json_mode: bool) 
 
         let mut created_tasks = Vec::new();
         for target in targets {
-            let mut tasks = get_tasks(&target.path);
+            let list = ListWrite::lock(&target.path);
+            let mut tasks = list.load();
             for line in &lines {
                 tasks.push(Task {
                     text: line.clone(),
@@ -198,7 +199,7 @@ pub fn new_task(mut args: Vec<String>, targets: &[TodoTarget], json_mode: bool) 
                     },
                 });
             }
-            save_tasks(tasks, &target.path);
+            list.save(&tasks);
         }
 
         if json_mode {
@@ -264,7 +265,8 @@ pub fn add_tags(mut args: Vec<String>, targets: &[TodoTarget], json_mode: bool) 
         let mut total_affected = 0;
         let mut mutated = Vec::new();
         for target in targets {
-            let mut tasks = get_tasks(&target.path);
+            let list = ListWrite::lock(&target.path);
+            let mut tasks = list.load();
             let matching_indices: Vec<usize> =
                 query_tasks(tasks.clone(), query.clone(), Vec::new())
                     .into_iter()
@@ -296,7 +298,7 @@ pub fn add_tags(mut args: Vec<String>, targets: &[TodoTarget], json_mode: bool) 
                     });
                 }
             }
-            save_tasks(tasks, &target.path);
+            list.save(&tasks);
             if !json_mode && verbose {
                 println!(
                     "[{}] Added {} unique tag(s) across matching task(s).",
@@ -347,7 +349,8 @@ pub fn add_tags(mut args: Vec<String>, targets: &[TodoTarget], json_mode: bool) 
         }
     };
     let path = &targets[0].path;
-    let mut tasks = get_tasks(path);
+    let list = ListWrite::lock(path);
+    let mut tasks = list.load();
 
     let task = match tasks.get_mut(task_number) {
         Some(t) => t,
@@ -381,7 +384,7 @@ pub fn add_tags(mut args: Vec<String>, targets: &[TodoTarget], json_mode: bool) 
         path: Some(path.to_string_lossy().replace('\\', "/")),
     };
 
-    save_tasks(tasks, path);
+    list.save(&tasks);
     if json_mode {
         crate::json_output::print_json(&crate::json_output::MutationJson {
             action: "add_tags".to_string(),
@@ -428,7 +431,8 @@ pub fn remove_tags(mut args: Vec<String>, targets: &[TodoTarget], json_mode: boo
         let mut total_affected = 0;
         let mut mutated = Vec::new();
         for target in targets {
-            let mut tasks = get_tasks(&target.path);
+            let list = ListWrite::lock(&target.path);
+            let mut tasks = list.load();
             let matching_indices: Vec<usize> =
                 query_tasks(tasks.clone(), query.clone(), Vec::new())
                     .into_iter()
@@ -457,7 +461,7 @@ pub fn remove_tags(mut args: Vec<String>, targets: &[TodoTarget], json_mode: boo
                     }
                 }
             }
-            save_tasks(tasks, &target.path);
+            list.save(&tasks);
         }
         if json_mode {
             crate::json_output::print_json(&crate::json_output::MutationJson {
@@ -502,7 +506,8 @@ pub fn remove_tags(mut args: Vec<String>, targets: &[TodoTarget], json_mode: boo
         }
     };
     let path = &targets[0].path;
-    let mut tasks = get_tasks(path);
+    let list = ListWrite::lock(path);
+    let mut tasks = list.load();
 
     let task = match tasks.get_mut(task_number) {
         Some(t) => t,
@@ -536,7 +541,7 @@ pub fn remove_tags(mut args: Vec<String>, targets: &[TodoTarget], json_mode: boo
         path: Some(path.to_string_lossy().replace('\\', "/")),
     };
 
-    save_tasks(tasks, path);
+    list.save(&tasks);
     if json_mode {
         crate::json_output::print_json(&crate::json_output::MutationJson {
             action: "remove_tags".to_string(),
@@ -587,8 +592,12 @@ pub fn edit_task(args: Vec<String>, targets: &[TodoTarget], json_mode: bool) {
             panic!("Invalid task index.");
         }
     };
-    let mut tasks = get_tasks(path);
-
+    let direct = pipe.is_some() || overwrite;
+    let list = direct.then(|| ListWrite::lock(path));
+    let mut tasks = match &list {
+        Some(list) => list.load(),
+        None => preview_tasks(path),
+    };
     let task = match tasks.get_mut(task_number) {
         Some(t) => t,
         None => {
@@ -601,56 +610,37 @@ pub fn edit_task(args: Vec<String>, targets: &[TodoTarget], json_mode: bool) {
         }
     };
 
-    // rewrite from piped input
-    if let Some(buffer) = pipe {
-        let new_text = buffer.lines().next().unwrap_or_default().trim();
-        if !new_text.is_empty() {
-            task.text = new_text.to_string();
-            let task_json = crate::json_output::TaskJson {
-                id: task_number,
-                text: task.text.clone(),
-                completed: task.completed,
-                tags: task.tags.clone(),
-                files: task.files.clone(),
-                path: Some(path.to_string_lossy().replace('\\', "/")),
-            };
-            save_tasks(tasks, path);
-            if json_mode {
-                crate::json_output::print_json(&crate::json_output::MutationJson {
-                    action: "edit".to_string(),
-                    count: 1,
-                    tasks: vec![task_json],
-                });
+    if let Some(list) = list {
+        task.text = if let Some(buffer) = pipe {
+            let new_text = buffer.lines().next().unwrap_or_default().trim();
+            if new_text.is_empty() {
+                if json_mode {
+                    eprintln!("Error: Piped input is empty.");
+                    std::process::exit(1);
+                }
+                println!("Piped input is empty. Task not edited.");
+                return;
             }
+            new_text.to_string()
         } else {
-            if json_mode {
-                eprintln!("Error: Piped input is empty.");
-                std::process::exit(1);
+            if args.len() < 4 {
+                if json_mode {
+                    eprintln!("Error: No task description provided.");
+                    std::process::exit(1);
+                }
+                println!(
+                    "No task description provided.\nTry '{} help edit' for more details.",
+                    CMD_NAME
+                );
+                return;
             }
-            println!("Piped input is empty. Task not edited.");
-        }
-        return;
-    }
-
-    // overwrite from command line input
-    if overwrite {
-        if args.len() < 4 {
-            if json_mode {
-                eprintln!("Error: No task description provided.");
-                std::process::exit(1);
-            }
-            println!(
-                "No task description provided.\nTry '{} help edit' for more details.",
-                CMD_NAME
-            );
-            return;
-        }
-        task.text = args[3..]
-            .iter()
-            .filter(|s| !s.starts_with('-'))
-            .cloned()
-            .collect::<Vec<String>>()
-            .join(" ");
+            args[3..]
+                .iter()
+                .filter(|s| !s.starts_with('-'))
+                .cloned()
+                .collect::<Vec<String>>()
+                .join(" ")
+        };
         let task_json = crate::json_output::TaskJson {
             id: task_number,
             text: task.text.clone(),
@@ -659,7 +649,7 @@ pub fn edit_task(args: Vec<String>, targets: &[TodoTarget], json_mode: bool) {
             files: task.files.clone(),
             path: Some(path.to_string_lossy().replace('\\', "/")),
         };
-        save_tasks(tasks, path);
+        list.save(&tasks);
         if json_mode {
             crate::json_output::print_json(&crate::json_output::MutationJson {
                 action: "edit".to_string(),
@@ -692,8 +682,13 @@ pub fn edit_task(args: Vec<String>, targets: &[TodoTarget], json_mode: bool) {
             if let Err(e) = rl.add_history_entry(line.as_str()) {
                 eprintln!("Failed to add history entry: {}", e);
             }
-            task.text = line;
-            save_tasks(tasks, path);
+            let list = ListWrite::lock(path);
+            let mut current = list.load();
+            if !selection_is_current(&tasks, &current, [task_number]) {
+                list_changed(path);
+            }
+            current[task_number].text = line;
+            list.save(&current);
         }
         Err(ReadlineError::Eof) => {
             println!("Input ended unexpectedly. Task not edited.");
@@ -742,7 +737,8 @@ pub fn attach_files(mut args: Vec<String>, targets: &[TodoTarget], json_mode: bo
         let mut total_attached = 0;
         let mut mutated = Vec::new();
         for target in targets {
-            let mut tasks = get_tasks(&target.path);
+            let list = ListWrite::lock(&target.path);
+            let mut tasks = list.load();
             let matching_indices: Vec<usize> =
                 query_tasks(tasks.clone(), query.clone(), Vec::new())
                     .into_iter()
@@ -787,7 +783,7 @@ pub fn attach_files(mut args: Vec<String>, targets: &[TodoTarget], json_mode: bo
                     }
                 }
             }
-            save_tasks(tasks, &target.path);
+            list.save(&tasks);
             total_attached += target_attached;
             if !json_mode && verbose {
                 println!(
@@ -838,7 +834,8 @@ pub fn attach_files(mut args: Vec<String>, targets: &[TodoTarget], json_mode: bo
         }
     };
     let path = &targets[0].path;
-    let mut tasks = get_tasks(path);
+    let list = ListWrite::lock(path);
+    let mut tasks = list.load();
     let task = match tasks.get_mut(task_number) {
         Some(t) => t,
         None => {
@@ -878,7 +875,7 @@ pub fn attach_files(mut args: Vec<String>, targets: &[TodoTarget], json_mode: bo
         files: task.files.clone(),
         path: Some(path.to_string_lossy().replace('\\', "/")),
     };
-    save_tasks(tasks, path);
+    list.save(&tasks);
     if json_mode {
         crate::json_output::print_json(&crate::json_output::MutationJson {
             action: "attach_files".to_string(),
@@ -930,7 +927,8 @@ pub fn detach_files(mut args: Vec<String>, targets: &[TodoTarget], json_mode: bo
         let mut total_detached = 0;
         let mut mutated = Vec::new();
         for target in targets {
-            let mut tasks = get_tasks(&target.path);
+            let list = ListWrite::lock(&target.path);
+            let mut tasks = list.load();
             let matching_indices: Vec<usize> =
                 query_tasks(tasks.clone(), query.clone(), Vec::new())
                     .into_iter()
@@ -967,7 +965,7 @@ pub fn detach_files(mut args: Vec<String>, targets: &[TodoTarget], json_mode: bo
                     }
                 }
             }
-            save_tasks(tasks, &target.path);
+            list.save(&tasks);
             total_detached += target_detached;
             if !json_mode && verbose {
                 println!(
@@ -1018,7 +1016,8 @@ pub fn detach_files(mut args: Vec<String>, targets: &[TodoTarget], json_mode: bo
         }
     };
     let path = &targets[0].path;
-    let mut tasks = get_tasks(path);
+    let list = ListWrite::lock(path);
+    let mut tasks = list.load();
     let task = match tasks.get_mut(task_number) {
         Some(t) => t,
         None => {
@@ -1059,7 +1058,7 @@ pub fn detach_files(mut args: Vec<String>, targets: &[TodoTarget], json_mode: bo
         files: task.files.clone(),
         path: Some(path.to_string_lossy().replace('\\', "/")),
     };
-    save_tasks(tasks, path);
+    list.save(&tasks);
     if json_mode {
         crate::json_output::print_json(&crate::json_output::MutationJson {
             action: "detach_files".to_string(),
@@ -1132,7 +1131,8 @@ pub fn complete_task(mut args: Vec<String>, targets: &[TodoTarget], mark: bool, 
 
     if targets.len() == 1 {
         let path = &targets[0].path;
-        let mut tasks = get_tasks(path);
+        let list = ListWrite::lock(path);
+        let mut tasks = list.load();
         let mut to_mark: Vec<usize> = Vec::new();
 
         if has_query {
@@ -1165,7 +1165,7 @@ pub fn complete_task(mut args: Vec<String>, targets: &[TodoTarget], mark: bool, 
                 println!("Task #{} not found.", task_number);
             }
         }
-        save_tasks(tasks, path);
+        list.save(&tasks);
         if json_mode {
             crate::json_output::print_json(&crate::json_output::MutationJson {
                 action: if mark { "complete" } else { "undo" }.to_string(),
@@ -1198,7 +1198,8 @@ pub fn complete_task(mut args: Vec<String>, targets: &[TodoTarget], mark: bool, 
     let mut total_count = 0;
     let mut mutated = Vec::new();
     for target in targets {
-        let mut tasks = get_tasks(&target.path);
+        let list = ListWrite::lock(&target.path);
+        let mut tasks = list.load();
         let queried = query_tasks(tasks.clone(), query.clone(), Vec::new());
         if queried.is_empty() {
             continue;
@@ -1220,7 +1221,7 @@ pub fn complete_task(mut args: Vec<String>, targets: &[TodoTarget], mark: bool, 
                 });
             }
         }
-        save_tasks(tasks, &target.path);
+        list.save(&tasks);
         if !json_mode {
             println!(
                 "[{}] Marked {} task(s) {}.",
@@ -1303,46 +1304,55 @@ pub fn delete_task(mut args: Vec<String>, targets: &[TodoTarget], json_mode: boo
 
     if targets.len() == 1 {
         let path = &targets[0].path;
-        let mut tasks = get_tasks(path);
+        let confirm = has_query && !json_mode && get_piped().is_none();
+        let preview = confirm.then(|| {
+            let tasks = preview_tasks(path);
+            let queried = query_tasks(tasks.clone(), query.clone(), Vec::new());
+            (tasks, queried)
+        });
         let mut to_delete: Vec<usize> = Vec::new();
 
+        if let Some((_, queried)) = &preview {
+            loop {
+                print!(
+                    "Are you sure you want to delete {} queried tasks? (y/N/i to inspect): ",
+                    queried.len()
+                );
+                Write::flush(&mut stdout()).expect("Error flushing stdout.");
+
+                let mut input = String::new();
+                stdin().read_line(&mut input).expect("Error reading input.");
+
+                if input.trim().eq_ignore_ascii_case("y") {
+                    break;
+                } else if input.trim().eq_ignore_ascii_case("i") {
+                    println!();
+                    for (original_index, task) in queried {
+                        println!(
+                            "{}",
+                            format_task(*original_index, task, &DisplayConfig::DEFAULT)
+                        );
+                    }
+                    println!();
+                } else {
+                    println!("Deletion cancelled.");
+                    return;
+                }
+            }
+        }
+
+        let list = ListWrite::lock(path);
+        let mut tasks = list.load();
         if has_query {
             let queried = query_tasks(tasks.clone(), query, Vec::new());
-            let mut results = queried.iter().map(|(idx, _)| *idx).collect::<Vec<usize>>();
-
-            if !json_mode && get_piped().is_none() {
-                loop {
-                    print!(
-                        "Are you sure you want to delete {} queried tasks? (y/N/i to inspect): ",
-                        queried.len()
-                    );
-                    Write::flush(&mut stdout()).expect("Error flushing stdout.");
-
-                    let mut input = String::new();
-                    stdin().read_line(&mut input).expect("Error reading input.");
-
-                    if input.trim().eq_ignore_ascii_case("y") {
-                        to_delete.append(&mut results);
-                        break;
-                    } else if input.trim().eq_ignore_ascii_case("i") {
-                        println!();
-                        for (original_index, task) in &queried {
-                            println!(
-                                "{}",
-                                format_task(*original_index, task, &DisplayConfig::DEFAULT)
-                            );
-                        }
-                        println!();
-                    } else {
-                        println!("Deletion cancelled.");
-                        return;
-                    }
+            to_delete.extend(queried.iter().map(|(idx, _)| *idx));
+            if let Some((before, matches)) = &preview {
+                let selected = to_delete.iter().chain(&loose_indices).copied();
+                if queried != *matches || !selection_is_current(before, &tasks, selected) {
+                    list_changed(path);
                 }
-            } else {
-                to_delete.append(&mut results);
-                if !json_mode {
-                    println!("Appending {} queried tasks to delete.", queried.len());
-                }
+            } else if !json_mode {
+                println!("Appending {} queried tasks to delete.", queried.len());
             }
         }
 
@@ -1371,7 +1381,7 @@ pub fn delete_task(mut args: Vec<String>, targets: &[TodoTarget], json_mode: boo
                 println!("Task #{} not found.", task_number);
             }
         }
-        save_tasks(tasks, path);
+        list.save(&tasks);
         if json_mode {
             crate::json_output::print_json(&crate::json_output::MutationJson {
                 action: "delete".to_string(),
@@ -1397,34 +1407,25 @@ pub fn delete_task(mut args: Vec<String>, targets: &[TodoTarget], json_mode: boo
         return;
     }
 
-    let mut target_matches: Vec<(&TodoTarget, Vec<Task>, Vec<usize>)> = Vec::new();
-    let mut total_matches = 0;
-
-    for target in targets {
-        let tasks = get_tasks(&target.path);
-        let queried = query_tasks(tasks.clone(), query.clone(), Vec::new());
-        if !queried.is_empty() {
-            total_matches += queried.len();
-            let mut indices: Vec<usize> = queried.iter().map(|(idx, _)| *idx).collect();
-            indices.sort_by(|a, b| b.cmp(a));
-            target_matches.push((target, tasks, indices));
+    let confirm = !json_mode && get_piped().is_none();
+    let mut target_matches = Vec::new();
+    if confirm {
+        for target in targets {
+            let tasks = preview_tasks(&target.path);
+            let queried = query_tasks(tasks.clone(), query.clone(), Vec::new());
+            if !queried.is_empty() {
+                target_matches.push((target, tasks, queried));
+            }
         }
-    }
-
-    if total_matches == 0 {
-        if json_mode {
-            crate::json_output::print_json(&crate::json_output::MutationJson {
-                action: "delete".to_string(),
-                count: 0,
-                tasks: Vec::new(),
-            });
+        let total_matches: usize = target_matches
+            .iter()
+            .map(|(_, _, matched)| matched.len())
+            .sum();
+        if total_matches == 0 {
+            println!("No matching tasks found across todo files.");
             return;
         }
-        println!("No matching tasks found across todo files.");
-        return;
-    }
 
-    if !json_mode && get_piped().is_none() {
         loop {
             print!(
                 "Are you sure you want to delete {} queried task(s) across {} todo file(s)? (y/N/i to inspect): ",
@@ -1440,16 +1441,14 @@ pub fn delete_task(mut args: Vec<String>, targets: &[TodoTarget], json_mode: boo
                 break;
             } else if input.trim().eq_ignore_ascii_case("i") {
                 println!();
-                for (target, tasks, indices) in &target_matches {
+                for (target, _, queried) in &target_matches {
                     println!(
                         "=== [{}] ({}) ===",
                         target.display_name,
                         target.path.display()
                     );
-                    for idx in indices.iter().rev() {
-                        if let Some(task) = tasks.get(*idx) {
-                            println!("{}", format_task(*idx, task, &DisplayConfig::DEFAULT));
-                        }
+                    for (idx, task) in queried {
+                        println!("{}", format_task(*idx, task, &DisplayConfig::DEFAULT));
                     }
                     println!();
                 }
@@ -1461,22 +1460,39 @@ pub fn delete_task(mut args: Vec<String>, targets: &[TodoTarget], json_mode: boo
     }
 
     let mut deleted = Vec::new();
-    for (target, mut tasks, indices) in target_matches {
-        let path_str = target.path.to_string_lossy().replace('\\', "/");
-        for idx in indices {
-            if idx < tasks.len() {
-                let removed = tasks.remove(idx);
-                deleted.push(crate::json_output::TaskJson {
-                    id: idx,
-                    text: removed.text,
-                    completed: removed.completed,
-                    tags: removed.tags,
-                    files: removed.files,
-                    path: Some(path_str.clone()),
-                });
+    for target in targets {
+        let preview = target_matches
+            .iter()
+            .find(|(candidate, _, _)| *candidate == target);
+        if confirm && preview.is_none() {
+            continue;
+        }
+        let list = ListWrite::lock(&target.path);
+        let mut tasks = list.load();
+        let queried = query_tasks(tasks.clone(), query.clone(), Vec::new());
+        if let Some((_, before, matches)) = preview {
+            let selected = queried.iter().map(|(idx, _)| *idx);
+            if queried != *matches || !selection_is_current(before, &tasks, selected) {
+                list_changed(&target.path);
             }
         }
-        save_tasks(tasks, &target.path);
+        if queried.is_empty() {
+            continue;
+        }
+
+        let path_str = target.path.to_string_lossy().replace('\\', "/");
+        for (idx, _) in queried.into_iter().rev() {
+            let removed = tasks.remove(idx);
+            deleted.push(crate::json_output::TaskJson {
+                id: idx,
+                text: removed.text,
+                completed: removed.completed,
+                tags: removed.tags,
+                files: removed.files,
+                path: Some(path_str.clone()),
+            });
+        }
+        list.save(&tasks);
     }
     if json_mode {
         crate::json_output::print_json(&crate::json_output::MutationJson {
@@ -1486,7 +1502,11 @@ pub fn delete_task(mut args: Vec<String>, targets: &[TodoTarget], json_mode: boo
         });
         return;
     }
-    println!("Deleted {} task(s) across todo file(s).", total_matches);
+    if deleted.is_empty() {
+        println!("No matching tasks found across todo files.");
+    } else {
+        println!("Deleted {} task(s) across todo file(s).", deleted.len());
+    }
 }
 
 pub fn clean_task(targets: &[TodoTarget], json_mode: bool) {
@@ -1505,8 +1525,7 @@ pub fn clean_task(targets: &[TodoTarget], json_mode: bool) {
         return;
     }
 
-    let file_path = path_to_file(&targets[0].path);
-    match fs::remove_file(file_path) {
+    match remove_list(&targets[0].path) {
         Ok(()) => {
             if json_mode {
                 println!("{{\"action\":\"clean\",\"status\":\"deleted\"}}");

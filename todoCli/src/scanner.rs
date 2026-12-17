@@ -10,6 +10,11 @@ struct ScannedTodo {
     complete: bool,
 }
 
+fn matches_scanned_task(task: &Task, comment: &str, text: &str, file: &str) -> bool {
+    task.text == comment
+        || (task.text == text && task.files.iter().any(|attached| attached == file))
+}
+
 fn scan_directory(dir: &Path, found: &mut Vec<ScannedTodo>, path: &Path) {
     if let Ok(entries) = fs::read_dir(dir) {
         for entry in entries.flatten() {
@@ -162,16 +167,24 @@ pub fn scan_tasks(args: Vec<String>, targets: &[TodoTarget], json_mode: bool) {
         return;
     }
 
-    let mut tasks = get_tasks(primary_path);
-    let mut added_count = 0;
+    let preview = preview_tasks(primary_path);
+    let mut approved: Vec<(String, Task)> = Vec::new();
     let mut ignored_files = Vec::new();
 
     for item in found_todos {
         if ignored_files.contains(&item.file_path) {
             continue;
         }
-        let exists = tasks.iter().any(|t| t.text == item.text);
-        if exists {
+        let text = match item.line_number {
+            Some(line) => format!("{} (line {line})", item.text),
+            None => item.text.clone(),
+        };
+        let matches = |task: &Task| matches_scanned_task(task, &item.text, &text, &item.file_path);
+        if preview
+            .iter()
+            .chain(approved.iter().map(|(_, task)| task))
+            .any(matches)
+        {
             continue;
         }
 
@@ -184,40 +197,42 @@ pub fn scan_tasks(args: Vec<String>, targets: &[TodoTarget], json_mode: bool) {
 
         if input.trim().eq_ignore_ascii_case("y") {
             let new_task = Task {
-                text: item.text
-                    + item
-                        .line_number
-                        .map(|ln| format!(" (line {})", ln))
-                        .unwrap_or_default()
-                        .as_str(),
+                text,
                 completed: false,
                 tags: vec!["code-todo".to_string()],
                 files: vec![item.file_path],
             };
-            tasks.push(new_task);
-            added_count += 1;
+            approved.push((item.text, new_task));
         } else if input.trim().eq_ignore_ascii_case("i") {
             ignored_files.push(item.file_path);
         }
     }
 
-    if added_count > 0 {
+    let mut added_count = 0;
+    if !approved.is_empty() {
         for target in targets {
-            if target.path == *primary_path {
-                save_tasks(tasks.clone(), &target.path);
+            let list = ListWrite::lock(&target.path);
+            let mut tasks = list.load();
+            let original_count = tasks.len();
+            let candidates = if target.path == *primary_path {
+                approved.iter().collect::<Vec<_>>()
             } else {
-                let mut target_tasks = get_tasks(&target.path);
-                for t in tasks.iter().rev().take(added_count) {
-                    target_tasks.push(Task {
-                        text: t.text.clone(),
-                        completed: t.completed,
-                        tags: t.tags.clone(),
-                        files: t.files.clone(),
-                    });
+                approved.iter().rev().collect()
+            };
+            for (comment, candidate) in candidates {
+                if !tasks.iter().any(|task| {
+                    matches_scanned_task(task, comment, &candidate.text, &candidate.files[0])
+                }) {
+                    tasks.push(candidate.clone());
                 }
-                save_tasks(target_tasks, &target.path);
+            }
+            if tasks.len() > original_count {
+                added_count = added_count.max(tasks.len() - original_count);
+                list.save(&tasks);
             }
         }
+    }
+    if added_count > 0 {
         println!("\nSuccessfully imported {} new task(s)!", added_count);
     } else {
         println!("\nNo new tasks added.");
@@ -299,7 +314,8 @@ pub fn import_tasks(mut args: Vec<String>, targets: &[TodoTarget], json_mode: bo
 
     if json_mode {
         if apply && !found_todos.is_empty() {
-            let mut tasks = get_tasks(primary_path);
+            let list = ListWrite::lock(primary_path);
+            let mut tasks = list.load();
             for item in &found_todos {
                 let exists = tasks.iter().any(|t| t.text == item.text);
                 if !exists {
@@ -311,7 +327,7 @@ pub fn import_tasks(mut args: Vec<String>, targets: &[TodoTarget], json_mode: bo
                     });
                 }
             }
-            save_tasks(tasks, primary_path);
+            list.save(&tasks);
         }
         let results: Vec<crate::json_output::ImportJson> = found_todos
             .into_iter()
@@ -330,7 +346,8 @@ pub fn import_tasks(mut args: Vec<String>, targets: &[TodoTarget], json_mode: bo
         return;
     }
 
-    let mut tasks = get_tasks(primary_path);
+    let preview = preview_tasks(primary_path);
+    let mut tasks = preview.clone();
     let mut updated_count = 0;
 
     for item in found_todos {
@@ -376,25 +393,51 @@ pub fn import_tasks(mut args: Vec<String>, targets: &[TodoTarget], json_mode: bo
     }
 
     if updated_count > 0 {
-        for target in targets {
-            if target.path == *primary_path {
-                save_tasks(tasks.clone(), &target.path);
+        let changed = preview
+            .iter()
+            .zip(&tasks)
+            .enumerate()
+            .filter_map(|(i, (old, new))| (old.completed != new.completed).then_some(i))
+            .collect::<Vec<_>>();
+        let primary = ListWrite::lock(primary_path);
+        let mut current = primary.load();
+        if !selection_is_current(&preview, &current, changed.iter().copied()) {
+            list_changed(primary_path);
+        }
+        for index in changed {
+            current[index].completed = tasks[index].completed;
+        }
+        for task in &tasks[preview.len()..] {
+            if current.iter().any(|existing| existing.text == task.text) {
+                updated_count -= 1;
             } else {
-                let mut target_tasks = get_tasks(&target.path);
-                for t in &tasks {
-                    if !target_tasks.iter().any(|existing| existing.text == t.text) {
-                        target_tasks.push(Task {
-                            text: t.text.clone(),
-                            completed: t.completed,
-                            tags: t.tags.clone(),
-                            files: t.files.clone(),
-                        });
-                    }
-                }
-                save_tasks(target_tasks, &target.path);
+                current.push(task.clone());
             }
         }
-        println!("\nSuccessfully imported {} task(s)!", updated_count);
+        primary.save(&current);
+
+        // Keep the existing import behavior of copying missing preview tasks to other lists.
+        for target in targets.iter().skip(1) {
+            let list = ListWrite::lock(&target.path);
+            let mut target_tasks = list.load();
+            let original_count = target_tasks.len();
+            for task in &tasks {
+                if !target_tasks
+                    .iter()
+                    .any(|existing| existing.text == task.text)
+                {
+                    target_tasks.push(task.clone());
+                }
+            }
+            if target_tasks.len() > original_count {
+                list.save(&target_tasks);
+            }
+        }
+        if updated_count > 0 {
+            println!("\nSuccessfully imported {} task(s)!", updated_count);
+        } else {
+            println!("\nNo tasks imported.");
+        }
     } else {
         println!("\nNo tasks imported.");
     }

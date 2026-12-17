@@ -269,7 +269,7 @@ fn main() {
     match cmd {
         "init" => {
             for target in &targets {
-                save_tasks(Vec::new(), &target.path);
+                ListWrite::lock(&target.path).save(&[]);
                 if json_mode {
                     println!(
                         "{{\"status\":\"initialized\",\"path\":{}}}",
