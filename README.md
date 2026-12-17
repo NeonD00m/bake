@@ -18,7 +18,7 @@ this on a feature branch, check out that branch before installing.
 
 ```sh
 git clone https://github.com/NeonD00m/bake.git
-cd rust_practice
+cd bake
 ```
 
 Run whichever lines match the tools you want.
