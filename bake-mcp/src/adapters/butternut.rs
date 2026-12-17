@@ -1,4 +1,4 @@
-use super::run_cli_command;
+use crate::process::{CommandScope, run_cli_command_with_scope};
 use rmcp::ErrorData as McpError;
 use serde_json::Value;
 use std::path::Path;
@@ -12,6 +12,7 @@ impl<'a> ButternutAdapter<'a> {
         Self { bin_path }
     }
 
+    #[allow(clippy::too_many_arguments)]
     pub async fn repo_activity(
         &self,
         path: Option<&str>,
@@ -23,14 +24,10 @@ impl<'a> ButternutAdapter<'a> {
         until: Option<&str>,
         weeks: Option<usize>,
     ) -> Result<String, McpError> {
-        let mut args = vec!["--json"];
+        let mut args = vec!["--json", "--path", path.unwrap_or(".")];
         let yr_str;
         let weeks_str;
 
-        if let Some(p) = path {
-            args.push("-p");
-            args.push(p);
-        }
         if let Some(a) = author {
             args.push("--author");
             args.push(a);
@@ -60,7 +57,7 @@ impl<'a> ButternutAdapter<'a> {
             args.push(&weeks_str);
         }
 
-        run_cli_command(self.bin_path, &args, 15).await
+        run_cli_command_with_scope(self.bin_path, &args, 15, CommandScope::Tree).await
     }
 
     pub async fn github_activity(
@@ -98,7 +95,7 @@ impl<'a> ButternutAdapter<'a> {
             args.push(&weeks_str);
         }
 
-        run_cli_command(self.bin_path, &args, 20).await
+        run_cli_command_with_scope(self.bin_path, &args, 20, CommandScope::Tree).await
     }
 
     pub async fn streak_status(
@@ -107,13 +104,16 @@ impl<'a> ButternutAdapter<'a> {
         username: Option<&str>,
     ) -> Result<String, McpError> {
         let raw_json = if let Some(u) = username {
-            self.github_activity(Some(u), None, None, None, Some(4)).await?
+            self.github_activity(Some(u), None, None, None, Some(4))
+                .await?
         } else {
-            self.repo_activity(path, None, false, true, None, None, None, Some(4)).await?
+            self.repo_activity(path, None, false, true, None, None, None, Some(4))
+                .await?
         };
 
-        let parsed: Value = serde_json::from_str(&raw_json)
-            .map_err(|e| McpError::internal_error(format!("Failed to parse butternut output: {}", e), None))?;
+        let parsed: Value = serde_json::from_str(&raw_json).map_err(|e| {
+            McpError::internal_error(format!("Failed to parse butternut output: {}", e), None)
+        })?;
 
         let streaks = &parsed["streaks"];
         let is_active = streaks["is_active_today"].as_bool().unwrap_or(false);
@@ -122,7 +122,10 @@ impl<'a> ButternutAdapter<'a> {
         let today_count = streaks["today_count"].as_u64().unwrap_or(0);
 
         let status_message = if is_active {
-            format!("Streak active! {} days in a row ({} contributions today).", current, today_count)
+            format!(
+                "Streak active! {} days in a row ({} contributions today).",
+                current, today_count
+            )
         } else {
             format!("Streak inactive today. Last streak was {} days.", current)
         };

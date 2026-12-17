@@ -233,7 +233,10 @@ fn main() {
 
     if args.len() < 2 {
         if json_mode {
-            eprintln!("Error: No command provided. Run '{} help' for usage.", CMD_NAME);
+            eprintln!(
+                "Error: No command provided. Run '{} help' for usage.",
+                CMD_NAME
+            );
             std::process::exit(1);
         }
         println!("Welcome to Max's custom todo cli!");
@@ -254,7 +257,10 @@ fn main() {
             return;
         }
         if json_mode {
-            eprintln!("Error: No command provided. Run '{} help' for usage.", CMD_NAME);
+            eprintln!(
+                "Error: No command provided. Run '{} help' for usage.",
+                CMD_NAME
+            );
             std::process::exit(1);
         }
         println!("Welcome to Max's custom todo cli!");
@@ -273,7 +279,8 @@ fn main() {
                 if json_mode {
                     println!(
                         "{{\"status\":\"initialized\",\"path\":{}}}",
-                        serde_json::to_string(&target.path.to_string_lossy().replace('\\', "/")).unwrap()
+                        serde_json::to_string(&target.path.to_string_lossy().replace('\\', "/"))
+                            .unwrap()
                     );
                 } else {
                     println!("Created empty todo list at {}.", target.path.display());
@@ -303,7 +310,11 @@ fn main() {
         }
         &_ => {
             if json_mode {
-                eprintln!("Error: Unknown command '{}'. Run '{} help' for available commands.", args.get(1).map(|s| s.as_str()).unwrap_or(""), CMD_NAME);
+                eprintln!(
+                    "Error: Unknown command '{}'. Run '{} help' for available commands.",
+                    args.get(1).map(|s| s.as_str()).unwrap_or(""),
+                    CMD_NAME
+                );
                 std::process::exit(1);
             }
             do_help(&args);

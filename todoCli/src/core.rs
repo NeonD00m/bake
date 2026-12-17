@@ -298,23 +298,66 @@ pub fn find_file() -> PathBuf {
     default
 }
 
-pub fn get_relative_to_todo(target_path: &Path, todo_path: &Path) -> String {
-    // Resolve target to an absolute path
-    let abs_target = target_path
-        .canonicalize()
-        .unwrap_or_else(|_| target_path.to_path_buf());
-
-    // Resolve my_todo.json to an absolute path
-    let real_path = path_to_file(todo_path);
-    let json_path = real_path.canonicalize().unwrap_or(real_path);
-
-    let json_dir = json_path.parent().unwrap_or_else(|| Path::new(""));
-
-    // Strip the JSON directory from the target path
-    match abs_target.strip_prefix(json_dir) {
-        Ok(relative_path) => relative_path.to_string_lossy().to_string(),
-        Err(_) => abs_target.to_string_lossy().to_string(), // Fallback to absolute if outside project
+fn todo_directory(todo_path: &Path) -> PathBuf {
+    let file = path_to_file(todo_path);
+    if let Ok(resolved) = file.canonicalize()
+        && let Some(directory) = resolved.parent()
+    {
+        return directory.to_path_buf();
     }
+
+    let directory = file
+        .parent()
+        .filter(|path| !path.as_os_str().is_empty())
+        .unwrap_or_else(|| Path::new("."));
+    directory
+        .canonicalize()
+        .unwrap_or_else(|_| directory.to_path_buf())
+}
+
+pub fn get_relative_to_todo(target_path: &Path, todo_path: &Path) -> String {
+    let Ok(target) = target_path.canonicalize() else {
+        return target_path.to_string_lossy().into_owned();
+    };
+    let directory = todo_directory(todo_path);
+    if let Ok(relative) = target.strip_prefix(&directory) {
+        return relative
+            .to_string_lossy()
+            .replace(std::path::MAIN_SEPARATOR, "/");
+    }
+
+    // Keep references between sibling projects portable within the checkout.
+    if let Some(root) = directory
+        .ancestors()
+        .find(|path| path.join(".git").exists())
+        && let Ok(target_from_root) = target.strip_prefix(root)
+        && let Ok(directory_from_root) = directory.strip_prefix(root)
+    {
+        let mut relative: PathBuf = directory_from_root.components().map(|_| "..").collect();
+        relative.push(target_from_root);
+        return relative
+            .to_string_lossy()
+            .replace(std::path::MAIN_SEPARATOR, "/");
+    }
+
+    target.to_string_lossy().into_owned()
+}
+
+pub fn attached_file_index(files: &[String], candidate: &str, todo_path: &Path) -> Option<usize> {
+    let candidate = Path::new(candidate);
+    if let Some(index) = files.iter().position(|file| Path::new(file) == candidate) {
+        return Some(index);
+    }
+
+    // Older lists may store the same attachment as an absolute path.
+    let directory = todo_directory(todo_path);
+    let candidate = directory.join(candidate).canonicalize().ok()?;
+    files.iter().position(|file| {
+        directory
+            .join(file)
+            .canonicalize()
+            .is_ok_and(|stored| stored == candidate)
+    })
 }
 
 pub fn get_tasks(path: &Path) -> Vec<Task> {

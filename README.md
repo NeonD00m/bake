@@ -7,15 +7,18 @@ usually I focus on minimizing bloat and keeping it to the core necessary feature
 
 ## install
 
-You'll need a recent stable Rust toolchain with Cargo. If you use rustup,
-`rustup update stable` brings it up to date.
+### Build from source
+
+Use Rust 1.97.1 with Cargo, the toolchain used by the CI workflows. With rustup,
+install it with `rustup toolchain install 1.97.1 --profile minimal`. To select it
+for an install command, use `cargo +1.97.1` in place of `cargo`.
 
 Clone or download this repo and open a terminal in the checkout. If you're reading
 this on a feature branch, check out that branch before installing.
 
 ```sh
-git clone https://github.com/NeonD00m/rust_practice.git
-cd rust_practice
+git clone https://github.com/NeonD00m/bake.git
+cd bake
 ```
 
 Run whichever lines match the tools you want.
@@ -72,8 +75,11 @@ Trader Joe's Butternut Squash Mac & Cheeseeeeeee, also this *squashes* the frict
 
 - optional MCP server that connects compatible coding agents to the four CLI tools
 - run `bake-mcp --detect` to see which tools it can find
+- see the [MCP quick start](bake-mcp/README.md#quick-start-with-downloaded-binaries) or [connect your client](bake-mcp/README.md#connect-your-client) after a Cargo install
 
 ## introduce yourself to the tools (tutorial)
+
+Start with `todo` and `bake-mcp` and add the other tools whenever you want.
 
 Once you've installed `todo`, run this from the repo root to read the intro
 tasks in the bundled list.
@@ -91,4 +97,4 @@ cargo build --workspace --locked
 cargo test --workspace --locked
 ```
 
-See the [MIT license](LICENSE).
+See the [release runbook](RELEASING.md) and [MIT license](LICENSE).

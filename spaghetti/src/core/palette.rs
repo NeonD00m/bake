@@ -1,6 +1,6 @@
+use crossterm::style::Color;
 use std::collections::hash_map::DefaultHasher;
 use std::hash::{Hash, Hasher};
-use crossterm::style::Color;
 
 /// Okabe-Ito / Wong Colorblind-Safe Palette
 /// - Cyan: ANSI 75 (RGB 86, 180, 233)
@@ -29,14 +29,14 @@ pub fn get_hash_color(key: &str) -> Color {
 
 pub fn language_color(lang_name: &str) -> Color {
     match lang_name.to_ascii_lowercase().as_str() {
-        "rust" => Color::AnsiValue(214),                     // Orange
-        "c" | "c++" | "cpp" | "go" => Color::AnsiValue(75),  // Cyan
-        "python" => Color::AnsiValue(220),                   // Yellow
+        "rust" => Color::AnsiValue(214),                    // Orange
+        "c" | "c++" | "cpp" | "go" => Color::AnsiValue(75), // Cyan
+        "python" => Color::AnsiValue(220),                  // Yellow
         "javascript" | "typescript" | "php" => Color::AnsiValue(33), // Blue
         "lua" | "luau" | "haskell" | "c#" | "csharp" => Color::AnsiValue(175), // Magenta
         "java" | "kotlin" | "ruby" => Color::AnsiValue(203), // Vermilion
-        "swift" => Color::AnsiValue(214),                    // Orange
-        "html" | "css" => Color::AnsiValue(72),              // Bluish green
-        _ => Color::AnsiValue(72),                           // Bluish green
+        "swift" => Color::AnsiValue(214),                   // Orange
+        "html" | "css" => Color::AnsiValue(72),             // Bluish green
+        _ => Color::AnsiValue(72),                          // Bluish green
     }
 }

@@ -2,10 +2,7 @@ use crate::core::config::Config;
 use crate::core::types::{DiagnosticWarning, WarningLevel};
 use crate::graph::{CycleDetector, DependencyGraph};
 
-pub fn collect_diagnostics(
-    graph: &DependencyGraph,
-    config: &Config,
-) -> Vec<DiagnosticWarning> {
+pub fn collect_diagnostics(graph: &DependencyGraph, config: &Config) -> Vec<DiagnosticWarning> {
     let mut diags = Vec::new();
 
     // 1. -Wcycle: Circular Dependencies
@@ -15,18 +12,31 @@ pub fn collect_diagnostics(
             if cycle.len() >= 2 {
                 let mut path_names = Vec::new();
                 for &node_idx in &cycle {
-                    path_names.push(graph.files[node_idx].rel_path.to_string_lossy().replace('\\', "/"));
+                    path_names.push(
+                        graph.files[node_idx]
+                            .rel_path
+                            .to_string_lossy()
+                            .replace('\\', "/"),
+                    );
                 }
                 let cycle_str = path_names.join(" -> ");
                 let file = graph.files[cycle[0]].path.clone();
-                let related = cycle.iter().skip(1).map(|&i| graph.files[i].path.clone()).collect();
+                let related = cycle
+                    .iter()
+                    .skip(1)
+                    .map(|&i| graph.files[i].path.clone())
+                    .collect();
 
                 diags.push(DiagnosticWarning {
                     tag: "-Wcycle".into(),
                     message: format!("{} ({} files in cycle loop)", cycle_str, cycle.len()),
                     file,
                     related_files: related,
-                    level: if config.warn_error { WarningLevel::Error } else { WarningLevel::Warning },
+                    level: if config.warn_error {
+                        WarningLevel::Error
+                    } else {
+                        WarningLevel::Warning
+                    },
                 });
             }
         }
@@ -36,7 +46,11 @@ pub fn collect_diagnostics(
     if config.warn_orphan {
         for (idx, file) in graph.files.iter().enumerate() {
             let in_deg = graph.in_degree(idx);
-            let path_str = file.rel_path.to_string_lossy().replace('\\', "/").to_ascii_lowercase();
+            let path_str = file
+                .rel_path
+                .to_string_lossy()
+                .replace('\\', "/")
+                .to_ascii_lowercase();
             let is_likely_entry = path_str.contains("main.")
                 || path_str.contains("index.")
                 || path_str.contains("lib.")
@@ -49,7 +63,11 @@ pub fn collect_diagnostics(
                     message: "0 incoming imports, not an obvious entrypoint".into(),
                     file: file.path.clone(),
                     related_files: Vec::new(),
-                    level: if config.warn_error { WarningLevel::Error } else { WarningLevel::Warning },
+                    level: if config.warn_error {
+                        WarningLevel::Error
+                    } else {
+                        WarningLevel::Warning
+                    },
                 });
             }
         }
@@ -69,7 +87,11 @@ pub fn collect_diagnostics(
                     ),
                     file: file.path.clone(),
                     related_files: Vec::new(),
-                    level: if config.warn_error { WarningLevel::Error } else { WarningLevel::Warning },
+                    level: if config.warn_error {
+                        WarningLevel::Error
+                    } else {
+                        WarningLevel::Warning
+                    },
                 });
             }
         }
@@ -84,14 +106,15 @@ pub fn collect_diagnostics(
                     tag: "-Wdoc".into(),
                     message: format!(
                         "{} SLOC, {} comment lines [{:.1}% < {:.1}%]",
-                        file.metrics.sloc,
-                        file.metrics.comments,
-                        ratio,
-                        config.doc_ratio_threshold
+                        file.metrics.sloc, file.metrics.comments, ratio, config.doc_ratio_threshold
                     ),
                     file: file.path.clone(),
                     related_files: Vec::new(),
-                    level: if config.warn_error { WarningLevel::Error } else { WarningLevel::Warning },
+                    level: if config.warn_error {
+                        WarningLevel::Error
+                    } else {
+                        WarningLevel::Warning
+                    },
                 });
             }
         }
@@ -100,11 +123,11 @@ pub fn collect_diagnostics(
     diags
 }
 
-pub fn render_diagnostics(
-    graph: &DependencyGraph,
-    config: &Config,
-) -> bool {
-    println!("[spaghetti diagnostics] Scanning {} code files...\n", graph.files.len());
+pub fn render_diagnostics(graph: &DependencyGraph, config: &Config) -> bool {
+    println!(
+        "[spaghetti diagnostics] Scanning {} code files...\n",
+        graph.files.len()
+    );
 
     let diags = collect_diagnostics(graph, config);
 
@@ -155,7 +178,10 @@ pub fn render_diagnostics(
     }
 
     if !docs.is_empty() {
-        println!("[-Wdoc] Under-documented Files (< {}% comments):", config.doc_ratio_threshold);
+        println!(
+            "[-Wdoc] Under-documented Files (< {}% comments):",
+            config.doc_ratio_threshold
+        );
         for d in &docs {
             println!("  ! {} ({})", d.file.display(), d.message);
         }

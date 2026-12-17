@@ -1,0 +1,162 @@
+name: Release tagged package
+
+on:
+  push:
+    tags:
+      - 'todo-v*'
+      - 'palmtree-v*'
+      - 'spaghetti-v*'
+      - 'butternut-v*'
+      - 'bake-mcp-v*'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
+
+env:
+  RUST_VERSION: '1.97.1'
+
+jobs:
+  validate:
+    name: Validate release tag
+    if: ${{ !github.event.deleted }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    outputs:
+      package: ${{ steps.tag.outputs.package }}
+      version: ${{ steps.tag.outputs.version }}
+      commit: ${{ steps.tag.outputs.commit }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - uses: actions/setup-python@v7
+        with:
+          python-version: '3.13'
+      - name: Install Rust
+        run: |
+          rustup toolchain install "$RUST_VERSION" --profile minimal
+          rustup override set "$RUST_VERSION"
+      - name: Match the tag to a workspace package
+        id: tag
+        env:
+          TAG: ${{ github.ref_name }}
+        run: |
+          python .github/scripts/release.py resolve-tag "$TAG" >> "$GITHUB_OUTPUT"
+          echo "commit=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
+
+  package:
+    name: Build and package (${{ matrix.platform }})
+    needs: validate
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - runner: windows-2025
+            platform: windows-x64
+          - runner: ubuntu-24.04
+            platform: linux-x64
+          - runner: macos-15
+            platform: macos-arm64
+    env:
+      PACKAGE: ${{ needs.validate.outputs.package }}
+      PLATFORM: ${{ matrix.platform }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ needs.validate.outputs.commit }}
+          persist-credentials: false
+      - uses: actions/setup-python@v7
+        with:
+          python-version: '3.13'
+      - name: Install Rust
+        shell: bash
+        run: |
+          rustup toolchain install "$RUST_VERSION" --profile minimal
+          rustup override set "$RUST_VERSION"
+      - name: Build the tagged package
+        shell: bash
+        run: cargo build --release --locked -p "$PACKAGE"
+      - name: Package and verify the executable
+        shell: bash
+        run: python .github/scripts/release.py package --package "$PACKAGE" --platform "$PLATFORM" --output dist
+      - uses: actions/upload-artifact@v7
+        with:
+          name: release-${{ matrix.platform }}
+          path: dist/
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 7
+
+  publish:
+    name: Publish GitHub Release
+    needs: [validate, package]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v8
+        with:
+          pattern: release-*
+          merge-multiple: true
+          path: dist
+      - name: Publish verified archives
+        shell: bash
+        env:
+          GH_REPO: ${{ github.repository }}
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ github.ref_name }}
+          PACKAGE: ${{ needs.validate.outputs.package }}
+          VERSION: ${{ needs.validate.outputs.version }}
+          COMMIT: ${{ needs.validate.outputs.commit }}
+        run: |
+          prefix="$PACKAGE-$VERSION"
+          assets=(
+            "dist/$prefix-windows-x64.zip"
+            "dist/$prefix-linux-x64.tar.gz"
+            "dist/$prefix-macos-arm64.tar.gz"
+          )
+          for archive in "${assets[@]}"; do
+            test -s "$archive"
+          done
+
+          ref=$(gh api "repos/$GH_REPO/git/ref/tags/$TAG" --jq '.object | [.type, .sha] | @tsv')
+          read -r type sha <<< "$ref"
+          while [[ "$type" == tag ]]; do
+            ref=$(gh api "repos/$GH_REPO/git/tags/$sha" --jq '.object | [.type, .sha] | @tsv')
+            read -r type sha <<< "$ref"
+          done
+          if [[ "$type" != commit || "$sha" != "$COMMIT" ]]; then
+            echo "Tag $TAG no longer points to $COMMIT" >&2
+            exit 1
+          fi
+
+          error_file="$RUNNER_TEMP/release-view-error"
+          if release=$(gh release view "$TAG" --json isDraft,assets 2>"$error_file"); then
+            expected=$(printf '%s\n' "${assets[@]##*/}" | sort)
+            existing=$(jq -r '.assets[].name' <<< "$release" | sort)
+            if [[ $(jq -r '.isDraft' <<< "$release") == false ]]; then
+              diff <(printf '%s\n' "$expected") <(printf '%s\n' "$existing")
+              echo "Release $TAG is already published with the expected archives"
+              exit 0
+            fi
+            if [[ -n $(comm -13 <(printf '%s\n' "$expected") <(printf '%s\n' "$existing")) ]]; then
+              echo "Draft $TAG contains unexpected assets" >&2
+              exit 1
+            fi
+            gh release upload "$TAG" "${assets[@]}" --clobber
+            gh release edit "$TAG" --draft=false --latest=false
+          elif grep -qi 'release not found' "$error_file"; then
+            gh release create "$TAG" "${assets[@]}" --verify-tag --latest=false \
+              --title "$PACKAGE v$VERSION" --notes "Standalone release of $PACKAGE $VERSION. Pick the archive that matches your operating system and CPU."
+          else
+            cat "$error_file" >&2
+            exit 1
+          fi

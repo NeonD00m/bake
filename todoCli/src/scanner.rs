@@ -26,7 +26,11 @@ fn scan_directory(dir: &Path, found: &mut Vec<ScannedTodo>, path: &Path) {
                     .file_name()
                     .unwrap_or_default()
                     .to_string_lossy();
-                if !name.starts_with('.') && name != "target" && name != "node_modules" && name != "vendor" {
+                if !name.starts_with('.')
+                    && name != "target"
+                    && name != "node_modules"
+                    && name != "vendor"
+                {
                     scan_directory(&target_path, found, path);
                 }
                 continue;

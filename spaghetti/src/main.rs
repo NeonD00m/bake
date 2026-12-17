@@ -29,7 +29,7 @@ COMMANDS:
 
 GLOBAL FLAGS:
     --dep                   Toggle logical import dependency graph mode in 'tree'
-    --short                 Compact filenames in dependency tree (default: full relative paths)
+    --short                 Use basenames in dependency tree, or relative paths only in tree JSON
     --loc                   Display physical SLOC in aligned column
     --outline, --symbols    Display extracted structs/classes/traits/interfaces
     --flat                  Flatten 'loc' ranking into global table
@@ -154,6 +154,16 @@ fn main() {
             println!("{}", mcp::McpApi::diag_json(g, &config));
         } else if cmd == "loc" {
             println!("{}", mcp::McpApi::loc_json(&scan_result.files, flat, limit));
+        } else if cmd == "tree" {
+            let options = mcp::TreeJsonOptions {
+                short: concise,
+                loc: show_loc,
+                symbols: show_symbols,
+            };
+            println!(
+                "{}",
+                mcp::McpApi::tree_json_with_options(&scan_result, graph.as_ref(), Some(options))
+            );
         } else {
             println!("{}", mcp::McpApi::tree_json(&scan_result, graph.as_ref()));
         }
