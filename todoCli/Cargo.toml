@@ -1,7 +1,11 @@
 [package]
 name = "todo"
-version = "0.9.0"
+version = "0.10.0"
 edition = "2024"
+description = "Keyboard-first task manager for local and personal todo lists"
+license.workspace = true
+repository.workspace = true
+readme = "README.md"
 
 [dependencies]
 file_id = { package = "file-id", version = "0.2.3" }
@@ -9,10 +13,3 @@ rustyline = "18.0.1"
 serde = { version = "1.0.210", features = ["derive"] }
 serde_json = "1.0.128"
 dirs = "6.0.0"
-
-[profile.release]
-opt-level = "z"
-lto = true
-codegen-units = 1
-panic = "abort"
-strip = true
