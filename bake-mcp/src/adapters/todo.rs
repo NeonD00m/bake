@@ -11,6 +11,7 @@ impl<'a> TodoAdapter<'a> {
         Self { bin_path }
     }
 
+    #[allow(clippy::too_many_arguments)]
     pub async fn list(
         &self,
         path: Option<&str>,
@@ -166,6 +167,7 @@ impl<'a> TodoAdapter<'a> {
         .await
     }
 
+    #[allow(clippy::too_many_arguments)]
     async fn mutation(
         &self,
         subcmd: &str,

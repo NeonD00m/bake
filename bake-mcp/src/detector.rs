@@ -1,11 +1,13 @@
+use crate::process::{COMMAND_TIMEOUT, CommandScope, run_cli_command_with_scope};
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
+use serde_json::Value;
 use std::collections::HashMap;
 use std::env;
 use std::path::{Path, PathBuf};
-use std::process::Command;
 
-pub const SUITE_TOOLS: &[&str] = &["todo", "spaghetti", "butternut", "palmtree"];
+pub const SUITE_TOOLS: [&str; 4] = ["todo", "spaghetti", "butternut", "palmtree"];
+const VERSION_TIMEOUT_SECS: u64 = 2;
 
 #[derive(Debug, Clone, Serialize, Deserialize, JsonSchema)]
 pub struct ToolStatus {
@@ -14,6 +16,8 @@ pub struct ToolStatus {
     pub path: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub lookup_error: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub version_error: Option<Value>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, JsonSchema)]
@@ -70,57 +74,64 @@ impl SuiteDetector {
         Ok(None)
     }
 
-    /// Probe a tool's version by running `<bin> --version`
-    pub fn probe_version(&self, path: &PathBuf) -> Option<String> {
-        let mut cmd = Command::new(path);
-        cmd.arg("--version");
+    async fn detect_tool(&self, name: &str) -> ToolStatus {
+        let (path, lookup_error) = match self.find_binary(name) {
+            Ok(path) => (path, None),
+            Err(error) => (None, Some(error)),
+        };
+        let Some(path) = path else {
+            return ToolStatus {
+                installed: false,
+                version: None,
+                path: None,
+                lookup_error,
+                version_error: None,
+            };
+        };
 
-        // Execute with timeout / output inspection
-        let output = cmd.output().ok()?;
-        if output.status.success() {
-            let stdout = String::from_utf8_lossy(&output.stdout);
-            let first_line = stdout.lines().next()?.trim();
-            if !first_line.is_empty() {
-                return Some(first_line.to_string());
+        let scope = if name == "butternut" {
+            CommandScope::Tree
+        } else {
+            CommandScope::Child
+        };
+        let mut status = ToolStatus {
+            installed: true,
+            version: None,
+            path: Some(path.to_string_lossy().into_owned()),
+            lookup_error: None,
+            version_error: None,
+        };
+        match run_cli_command_with_scope(&path, &["--version"], VERSION_TIMEOUT_SECS, scope).await {
+            Ok(stdout) => {
+                status.version = stdout
+                    .lines()
+                    .next()
+                    .map(str::trim)
+                    .filter(|line| !line.is_empty())
+                    .map(str::to_owned);
+            }
+            Err(error) => {
+                status.version_error = error.data.filter(|data| data["code"] == COMMAND_TIMEOUT)
             }
         }
-        None
+        status
     }
 
-    /// Detect the entire Bake productivity suite status
-    pub fn detect_suite(&self) -> SuiteStatus {
-        let mut tools = HashMap::new();
-        let mut installed_count = 0;
-
-        for &tool_name in SUITE_TOOLS {
-            let (path, lookup_error) = match self.find_binary(tool_name) {
-                Ok(path) => (path, None),
-                Err(error) => (None, Some(error)),
-            };
-            if let Some(path) = path {
-                let version = self.probe_version(&path);
-                installed_count += 1;
-                tools.insert(
-                    tool_name.to_string(),
-                    ToolStatus {
-                        installed: true,
-                        version,
-                        path: Some(path.to_string_lossy().to_string()),
-                        lookup_error: None,
-                    },
-                );
-            } else {
-                tools.insert(
-                    tool_name.to_string(),
-                    ToolStatus {
-                        installed: false,
-                        version: None,
-                        path: None,
-                        lookup_error,
-                    },
-                );
-            }
-        }
+    pub async fn detect_suite(&self) -> SuiteStatus {
+        let [todo, spaghetti, butternut, palmtree] = SUITE_TOOLS;
+        let (todo, spaghetti, butternut, palmtree) = tokio::join!(
+            self.detect_tool(todo),
+            self.detect_tool(spaghetti),
+            self.detect_tool(butternut),
+            self.detect_tool(palmtree),
+        );
+        let statuses = [todo, spaghetti, butternut, palmtree];
+        let installed_count = statuses.iter().filter(|status| status.installed).count();
+        let tools = SUITE_TOOLS
+            .into_iter()
+            .map(str::to_owned)
+            .zip(statuses)
+            .collect();
 
         SuiteStatus {
             installed_count,

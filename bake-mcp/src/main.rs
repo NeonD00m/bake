@@ -1,5 +1,6 @@
 pub mod adapters;
 mod detector;
+mod process;
 mod server;
 pub mod tools;
 mod transport;
@@ -21,14 +22,14 @@ async fn main() -> anyhow::Result<()> {
         .any(|arg| arg == "--detect" || arg == "--status" || arg == "-d")
     {
         let detector = SuiteDetector::new();
-        let status = detector.detect_suite();
+        let status = detector.detect_suite().await;
         println!("=== Bake Productivity Suite Detection ===");
         println!(
             "Installed tools: {} / {}\n",
             status.installed_count,
             detector::SUITE_TOOLS.len()
         );
-        for &name in detector::SUITE_TOOLS {
+        for name in detector::SUITE_TOOLS {
             if let Some(tool) = status.tools.get(name) {
                 if tool.installed {
                     println!(

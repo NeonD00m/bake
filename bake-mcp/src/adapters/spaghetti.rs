@@ -11,6 +11,7 @@ impl<'a> SpaghettiAdapter<'a> {
         Self { bin_path }
     }
 
+    #[allow(clippy::too_many_arguments)]
     pub async fn tree(
         &self,
         path: Option<&str>,
@@ -117,6 +118,7 @@ impl<'a> SpaghettiAdapter<'a> {
         run_cli_command(self.bin_path, &args, 10).await
     }
 
+    #[allow(clippy::too_many_arguments)]
     pub async fn diagnostics(
         &self,
         path: Option<&str>,

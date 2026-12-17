@@ -3,6 +3,7 @@ mod tests {
     use spaghetti::core::types::{CodeMetrics, FileNode, Language, SymbolKind};
     use spaghetti::graph::cycles::CycleDetector;
     use spaghetti::graph::dependency::DependencyGraph;
+    use spaghetti::mcp::McpApi;
     use spaghetti::scanner::loc::count_lines;
     use spaghetti::scanner::symbols::extract_symbols;
     use std::{path::PathBuf, process::Command};
@@ -19,6 +20,50 @@ mod tests {
         let metrics = count_lines(code, Language::Rust);
         assert_eq!(metrics.comments, 2);
         assert_eq!(metrics.sloc, 3);
+    }
+
+    #[test]
+    fn test_loc_json_grouped_and_flat_limits() {
+        let file = |path: &str, language, sloc| FileNode {
+            path: PathBuf::from(path),
+            rel_path: PathBuf::from(path),
+            language,
+            metrics: CodeMetrics {
+                sloc,
+                ..CodeMetrics::default()
+            },
+            symbols: Vec::new(),
+            imports: Vec::new(),
+        };
+        let files = [
+            file("a.rs", Language::Rust, 5),
+            file("b.rs", Language::Rust, 6),
+            file("c.py", Language::Python, 8),
+        ];
+        let output = |flat| {
+            serde_json::from_str::<serde_json::Value>(&McpApi::loc_json(&files, flat, Some(1)))
+                .unwrap()
+        };
+
+        assert_eq!(
+            output(false),
+            serde_json::json!({
+                "total_sloc": 19,
+                "groups": [
+                    {"language": "Rust", "total_sloc": 11, "total_files": 2,
+                     "files": [{"rel_path": "b.rs", "language": "Rust", "sloc": 6}]},
+                    {"language": "Python", "total_sloc": 8, "total_files": 1,
+                     "files": [{"rel_path": "c.py", "language": "Python", "sloc": 8}]},
+                ],
+            })
+        );
+        assert_eq!(
+            output(true),
+            serde_json::json!({
+                "total_sloc": 19,
+                "files": [{"rel_path": "c.py", "language": "Python", "sloc": 8}],
+            })
+        );
     }
 
     #[test]
@@ -139,6 +184,66 @@ mod tests {
             }
             assert_eq!(stripped, plain);
         }
+    }
+
+    #[test]
+    fn test_tree_json_options_keep_paths_and_expose_import_targets() {
+        let root = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("src");
+        let run = |flags: &[&str]| {
+            let output = Command::new(env!("CARGO_BIN_EXE_spaghetti"))
+                .arg("tree")
+                .arg(&root)
+                .arg("--json")
+                .args(flags)
+                .output()
+                .unwrap();
+            assert!(output.status.success(), "{:?}", output.stderr);
+            serde_json::from_slice::<serde_json::Value>(&output.stdout).unwrap()
+        };
+
+        let plain = run(&[]);
+        let plain_files = plain["files"].as_array().unwrap();
+        let main = plain_files
+            .iter()
+            .find(|row| row["rel_path"] == "main.rs")
+            .unwrap();
+        assert!(main["path"].as_str().unwrap().ends_with("/src/main.rs"));
+        for field in ["sloc", "symbols", "imports", "in_degree", "out_degree"] {
+            assert!(
+                main.get(field).is_none(),
+                "unexpected {field} on default tree"
+            );
+        }
+
+        let sized = run(&["--loc"]);
+        assert!(sized["files"][0]["sloc"].is_u64());
+        assert!(sized["files"][0].get("symbols").is_none());
+
+        let detailed = run(&["--dep", "--short", "--symbols"]);
+        let files = detailed["files"].as_array().unwrap();
+        assert_eq!(plain["total_files"], detailed["total_files"]);
+        for path in ["core/mod.rs", "scanner/mod.rs"] {
+            assert!(files.iter().any(|row| row["rel_path"] == path));
+        }
+        assert!(files.iter().all(|row| row.get("path").is_none()));
+        let main = files
+            .iter()
+            .find(|row| row["rel_path"] == "main.rs")
+            .unwrap();
+        assert!(main.get("sloc").is_none());
+        let imports = main["imports"].as_array().unwrap();
+        assert!(imports.iter().any(|path| path == "mcp.rs"));
+        assert_eq!(main["out_degree"].as_u64().unwrap() as usize, imports.len());
+        assert!(
+            imports
+                .iter()
+                .all(|path| files.iter().any(|file| &file["rel_path"] == path))
+        );
+        assert!(main["symbols"].as_array().unwrap().iter().any(|symbol| {
+            symbol["name"] == "main"
+                && symbol["kind"] == "fn"
+                && symbol["line"].as_u64().is_some_and(|line| line > 0)
+        }));
     }
 
     #[test]

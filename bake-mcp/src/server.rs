@@ -3,17 +3,18 @@ use crate::adapters::palmtree::PalmtreeAdapter;
 use crate::adapters::spaghetti::SpaghettiAdapter;
 use crate::adapters::todo::TodoAdapter;
 use crate::detector::SuiteDetector;
+use crate::process::COMMAND_TIMEOUT;
 use crate::tools::butternut_tools::*;
 use crate::tools::palm_tools::*;
 use crate::tools::spaghetti_tools::*;
 use crate::tools::todo_tools::*;
 use rmcp::{
     ErrorData as McpError, ServerHandler,
-    handler::server::tool::ToolRouter,
+    handler::server::tool::{ToolCallContext, ToolRouter},
     handler::server::wrapper::Parameters,
     model::{
-        CallToolResult, ContentBlock, Implementation, InitializeResult, ProtocolVersion,
-        ServerCapabilities, ServerInfo,
+        CallToolRequestParams, CallToolResult, ContentBlock, Implementation, InitializeResult,
+        ProtocolVersion, ServerCapabilities, ServerInfo,
     },
     tool, tool_handler, tool_router,
 };
@@ -26,7 +27,6 @@ pub struct SuiteInfoRequest {}
 
 #[derive(Clone)]
 pub struct McpServer {
-    #[allow(dead_code)]
     tool_router: ToolRouter<Self>,
     detector: SuiteDetector,
 }
@@ -63,7 +63,7 @@ impl McpServer {
         _params: Parameters<SuiteInfoRequest>,
     ) -> Result<CallToolResult, McpError> {
         tracing::info!("bake_suite_info: scanning system for suite binaries");
-        let status = self.detector.detect_suite();
+        let status = self.detector.detect_suite().await;
         tracing::info!(
             "bake_suite_info: detected {} / {} tools installed",
             status.installed_count,
@@ -290,7 +290,7 @@ impl McpServer {
     // ==========================================
 
     #[tool(
-        description = "Generates an architectural code tree or import dependency graph with SLOC, symbols, compact basenames, and language/extension filters."
+        description = "Lists code files for repository navigation. Scope by directory, depth, or language. Request direct local imports to trace dependencies, symbols to jump to definitions, or SLOC to compare file sizes."
     )]
     async fn spaghetti_tree(
         &self,
@@ -383,7 +383,7 @@ impl McpServer {
                 params.path.as_deref(),
                 params.author.as_deref(),
                 params.me.unwrap_or(false),
-                params.all_authors.unwrap_or(true),
+                params.all_authors.unwrap_or(false),
                 params.year,
                 params.since.as_deref(),
                 params.until.as_deref(),
@@ -478,6 +478,30 @@ impl McpServer {
 
 #[tool_handler]
 impl ServerHandler for McpServer {
+    async fn call_tool(
+        &self,
+        request: CallToolRequestParams,
+        context: rmcp::service::RequestContext<rmcp::RoleServer>,
+    ) -> Result<CallToolResult, McpError> {
+        let cancellation = context.ct.clone();
+        let call = self
+            .tool_router
+            .call(ToolCallContext::new(self, request, context));
+        let result = tokio::select! {
+            biased;
+            _ = cancellation.cancelled() => {
+                return Ok(CallToolResult::error(vec![ContentBlock::text("Tool call cancelled")]));
+            }
+            result = call => result,
+        };
+        match result {
+            Err(McpError {
+                data: Some(data), ..
+            }) if data["code"] == COMMAND_TIMEOUT => Ok(CallToolResult::structured_error(data)),
+            result => result,
+        }
+    }
+
     fn get_info(&self) -> rmcp::model::ServerInfo {
         ServerInfo::new(ServerCapabilities::builder().enable_tools().build())
             .with_protocol_version(ProtocolVersion::V_2025_06_18)

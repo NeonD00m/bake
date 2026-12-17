@@ -765,7 +765,7 @@ pub fn attach_files(mut args: Vec<String>, targets: &[TodoTarget], json_mode: bo
                             continue;
                         }
                         let safe_path = get_relative_to_todo(file_path, &target.path);
-                        if !task.files.contains(&safe_path) {
+                        if attached_file_index(&task.files, &safe_path, &target.path).is_none() {
                             task.files.push(safe_path);
                             target_attached += 1;
                             changed = true;
@@ -861,7 +861,7 @@ pub fn attach_files(mut args: Vec<String>, targets: &[TodoTarget], json_mode: bo
         }
 
         let safe_path = get_relative_to_todo(file_path, path);
-        if !task.files.contains(&safe_path) {
+        if attached_file_index(&task.files, &safe_path, path).is_none() {
             task.files.push(safe_path);
             count += 1;
         }
@@ -947,7 +947,9 @@ pub fn detach_files(mut args: Vec<String>, targets: &[TodoTarget], json_mode: bo
                     for path_str in &file_args {
                         let file_path = Path::new(path_str);
                         let safe_path = get_relative_to_todo(file_path, &target.path);
-                        if let Some(pos) = task.files.iter().position(|f| f == &safe_path) {
+                        if let Some(pos) =
+                            attached_file_index(&task.files, &safe_path, &target.path)
+                        {
                             task.files.remove(pos);
                             target_detached += 1;
                             changed = true;
@@ -1043,7 +1045,7 @@ pub fn detach_files(mut args: Vec<String>, targets: &[TodoTarget], json_mode: bo
         }
 
         let safe_path = get_relative_to_todo(file_path, path);
-        if let Some(i) = task.files.iter().position(|f| f == &safe_path) {
+        if let Some(i) = attached_file_index(&task.files, &safe_path, path) {
             task.files.remove(i);
             count += 1;
         }

@@ -1,4 +1,4 @@
-use super::run_cli_command;
+use crate::process::{CommandScope, run_cli_command_with_scope};
 use rmcp::ErrorData as McpError;
 use serde_json::Value;
 use std::path::Path;
@@ -12,6 +12,7 @@ impl<'a> ButternutAdapter<'a> {
         Self { bin_path }
     }
 
+    #[allow(clippy::too_many_arguments)]
     pub async fn repo_activity(
         &self,
         path: Option<&str>,
@@ -23,14 +24,10 @@ impl<'a> ButternutAdapter<'a> {
         until: Option<&str>,
         weeks: Option<usize>,
     ) -> Result<String, McpError> {
-        let mut args = vec!["--json"];
+        let mut args = vec!["--json", "--path", path.unwrap_or(".")];
         let yr_str;
         let weeks_str;
 
-        if let Some(p) = path {
-            args.push("-p");
-            args.push(p);
-        }
         if let Some(a) = author {
             args.push("--author");
             args.push(a);
@@ -60,7 +57,7 @@ impl<'a> ButternutAdapter<'a> {
             args.push(&weeks_str);
         }
 
-        run_cli_command(self.bin_path, &args, 15).await
+        run_cli_command_with_scope(self.bin_path, &args, 15, CommandScope::Tree).await
     }
 
     pub async fn github_activity(
@@ -98,7 +95,7 @@ impl<'a> ButternutAdapter<'a> {
             args.push(&weeks_str);
         }
 
-        run_cli_command(self.bin_path, &args, 20).await
+        run_cli_command_with_scope(self.bin_path, &args, 20, CommandScope::Tree).await
     }
 
     pub async fn streak_status(

@@ -1,7 +1,14 @@
 use super::columns::format_with_commas;
 use crate::core::config::Config;
 use crate::core::types::FileNode;
+use std::cmp::Reverse;
 use std::collections::BTreeMap;
+
+pub(crate) struct LanguageLocGroup<'a> {
+    pub language: &'static str,
+    pub total_sloc: usize,
+    pub files: Vec<&'a FileNode>,
+}
 
 pub fn render_loc_rank(
     files: &[FileNode],
@@ -22,38 +29,41 @@ pub fn render_loc_rank(
     }
 }
 
-fn render_grouped_loc(files: &[FileNode], outline: bool, limit: Option<usize>) {
+pub(crate) fn group_loc_by_language(files: &[FileNode]) -> Vec<LanguageLocGroup<'_>> {
     let mut by_lang: BTreeMap<&'static str, Vec<&FileNode>> = BTreeMap::new();
-    let mut total_sloc = 0;
-    let mut total_types = 0;
-
     for file in files {
         by_lang.entry(file.language.name()).or_default().push(file);
-        total_sloc += file.metrics.sloc;
-        total_types += file.symbols.len();
     }
 
-    // Sort languages by total SLOC descending
-    let mut lang_groups: Vec<(&'static str, Vec<&FileNode>)> = by_lang.into_iter().collect();
-    lang_groups.sort_by(|a, b| {
-        let sum_b: usize = b.1.iter().map(|f| f.metrics.sloc).sum();
-        let sum_a: usize = a.1.iter().map(|f| f.metrics.sloc).sum();
-        sum_b.cmp(&sum_a)
-    });
+    let mut groups: Vec<_> = by_lang
+        .into_iter()
+        .map(|(language, mut files)| {
+            files.sort_by_key(|file| Reverse(file.metrics.sloc));
+            LanguageLocGroup {
+                language,
+                total_sloc: files.iter().map(|file| file.metrics.sloc).sum(),
+                files,
+            }
+        })
+        .collect();
+    groups.sort_by_key(|group| Reverse(group.total_sloc));
+    groups
+}
 
-    for (lang_name, mut group_files) in lang_groups {
-        group_files.sort_by_key(|f| std::cmp::Reverse(f.metrics.sloc));
-        let group_sloc: usize = group_files.iter().map(|f| f.metrics.sloc).sum();
+fn render_grouped_loc(files: &[FileNode], outline: bool, limit: Option<usize>) {
+    let groups = group_loc_by_language(files);
+    let total_sloc: usize = groups.iter().map(|group| group.total_sloc).sum();
 
+    for group in groups {
         println!(
             "{} ({} files, {} loc)",
-            lang_name.to_uppercase(),
-            group_files.len(),
-            format_with_commas(group_sloc)
+            group.language.to_uppercase(),
+            group.files.len(),
+            format_with_commas(group.total_sloc)
         );
 
-        let take_count = limit.unwrap_or(group_files.len());
-        for file in group_files.into_iter().take(take_count) {
+        let take_count = limit.unwrap_or(group.files.len());
+        for file in group.files.into_iter().take(take_count) {
             let path_str = file.rel_path.to_string_lossy().replace('\\', "/");
             println!(
                 "    {:<35} {:>7} loc",
@@ -71,6 +81,7 @@ fn render_grouped_loc(files: &[FileNode], outline: bool, limit: Option<usize>) {
     }
 
     if outline {
+        let total_types: usize = files.iter().map(|file| file.symbols.len()).sum();
         println!(
             "Total: {} files | {} types defined",
             files.len(),
@@ -87,7 +98,7 @@ fn render_grouped_loc(files: &[FileNode], outline: bool, limit: Option<usize>) {
 
 fn render_flat_loc(files: &[FileNode], outline: bool, limit: Option<usize>) {
     let mut sorted: Vec<&FileNode> = files.iter().collect();
-    sorted.sort_by_key(|b| std::cmp::Reverse(b.metrics.sloc));
+    sorted.sort_by_key(|b| Reverse(b.metrics.sloc));
 
     println!("RANK   {:<35} {:<10} {:>8}", "FILE", "LANG", "SLOC");
 
