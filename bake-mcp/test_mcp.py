@@ -1,14 +1,13 @@
 import argparse
 import json
 import os
-from contextlib import contextmanager
-from pathlib import Path
-from queue import Empty, Queue
 import shutil
 import subprocess
 import tempfile
+from contextlib import contextmanager
+from pathlib import Path
+from queue import Empty, Queue
 from threading import Thread
-
 
 COMPANIONS = ("todo", "spaghetti", "butternut", "palmtree")
 STARTUP_TIMEOUT = 10
@@ -64,7 +63,9 @@ class McpClient:
             reply = self.incoming.get(timeout=timeout)
         except Empty as error:
             self.timed_out = True
-            raise RuntimeError(f"{message['method']}: no reply within {timeout}s") from error
+            raise RuntimeError(
+                f"{message['method']}: no reply within {timeout}s"
+            ) from error
         if isinstance(reply, Exception):
             raise RuntimeError(f"{message['method']}: {reply}") from reply
         return reply
@@ -72,10 +73,18 @@ class McpClient:
     def request(self, method, params, timeout=REQUEST_TIMEOUT):
         self.request_id += 1
         response = self.exchange(
-            {"jsonrpc": "2.0", "id": self.request_id, "method": method, "params": params},
+            {
+                "jsonrpc": "2.0",
+                "id": self.request_id,
+                "method": method,
+                "params": params,
+            },
             timeout,
         )
-        require(response["id"] == self.request_id, f"{method}: unexpected response: {response}")
+        require(
+            response["id"] == self.request_id,
+            f"{method}: unexpected response: {response}",
+        )
         if "error" in response:
             return {"error": response["error"]}
         return response["result"]
@@ -91,17 +100,31 @@ class McpClient:
             STARTUP_TIMEOUT,
         )
         identity = response["serverInfo"]
-        require(identity["name"] == "bake-mcp", f"Unexpected MCP server name: {identity}")
-        require(identity["version"] == version, f"Unexpected MCP server version: {identity}")
-        self.exchange({"jsonrpc": "2.0", "method": "notifications/initialized"}, STARTUP_TIMEOUT)
+        require(
+            identity["name"] == "bake-mcp", f"Unexpected MCP server name: {identity}"
+        )
+        require(
+            identity["version"] == version, f"Unexpected MCP server version: {identity}"
+        )
+        self.exchange(
+            {"jsonrpc": "2.0", "method": "notifications/initialized"}, STARTUP_TIMEOUT
+        )
 
     def call(self, name, arguments=None, expected_error=None):
         reply = self.request("tools/call", {"name": name, "arguments": arguments or {}})
         if expected_error is not None:
-            require("error" in reply or reply.get("isError"), f"{name}: expected a tool error")
-            require(expected_error in json.dumps(reply), f"{name}: unexpected error: {reply}")
+            require(
+                "error" in reply or reply.get("isError"),
+                f"{name}: expected a tool error",
+            )
+            require(
+                expected_error in json.dumps(reply),
+                f"{name}: unexpected error: {reply}",
+            )
             return
-        require("error" not in reply and not reply.get("isError"), f"{name} failed: {reply}")
+        require(
+            "error" not in reply and not reply.get("isError"), f"{name} failed: {reply}"
+        )
         return json.loads(reply["content"][0]["text"])
 
     def stop(self):
@@ -124,8 +147,14 @@ class McpClient:
 def server_session(server, cwd, env, version):
     with tempfile.TemporaryFile() as stderr:
         process = subprocess.Popen(
-            [server], cwd=cwd, env=env, stdin=subprocess.PIPE, stdout=subprocess.PIPE,
-            stderr=stderr, text=True, encoding="utf-8",
+            [server],
+            cwd=cwd,
+            env=env,
+            stdin=subprocess.PIPE,
+            stdout=subprocess.PIPE,
+            stderr=stderr,
+            text=True,
+            encoding="utf-8",
         )
         client = McpClient(process)
         try:
@@ -134,28 +163,48 @@ def server_session(server, cwd, env, version):
                 yield client
             finally:
                 client.stop()
-            require(process.returncode == 0, f"Server exited with status {process.returncode}")
+            require(
+                process.returncode == 0,
+                f"Server exited with status {process.returncode}",
+            )
         except Exception as error:
             stderr.seek(max(0, stderr.seek(0, os.SEEK_END) - 4096))
-            raise RuntimeError(f"{error}\nServer stderr:\n{stderr.read().decode('utf-8', errors='replace')}") from error
+            raise RuntimeError(
+                f"{error}\nServer stderr:\n{stderr.read().decode('utf-8', errors='replace')}"
+            ) from error
 
 
 def cli(server, *args, cwd, env):
     return subprocess.run(
-        [server, *args], cwd=cwd, env=env, capture_output=True, text=True,
-        encoding="utf-8", timeout=REQUEST_TIMEOUT, check=True,
+        [server, *args],
+        cwd=cwd,
+        env=env,
+        capture_output=True,
+        text=True,
+        encoding="utf-8",
+        timeout=REQUEST_TIMEOUT,
+        check=True,
     ).stdout
 
 
 def verify_tools(client, repo_dir, root, companions):
     reply = client.request("tools/list", {})
     names = {tool["name"] for tool in reply["tools"]}
-    require({"todo_add", "todo_complete", "palm_prepare_task"} <= names, f"Missing tools: {names}")
+    require(
+        {"todo_add", "todo_complete", "palm_prepare_task"} <= names,
+        f"Missing tools: {names}",
+    )
 
     suite = client.call("bake_suite_info")
-    require(suite["installed_count"] == len(companions), f"Expected all four companions: {suite}")
+    require(
+        suite["installed_count"] == len(companions),
+        f"Expected all four companions: {suite}",
+    )
     for name, expected in companions.items():
-        require(Path(suite["tools"][name]["path"]) == expected, f"Wrong {name} binary: {suite}")
+        require(
+            Path(suite["tools"][name]["path"]) == expected,
+            f"Wrong {name} binary: {suite}",
+        )
 
     sources = root / "sources"
     sources.mkdir()
@@ -163,7 +212,10 @@ def verify_tools(client, repo_dir, root, companions):
     (sources / "sample.py").write_text("print('hello')\n", encoding="utf-8")
     loc = client.call("spaghetti_loc", {"path": str(sources), "flat": False})
     groups = {group["language"]: group for group in loc.get("groups", [])}
-    require(set(groups) == {"Python", "Rust"} and "files" not in loc, f"Expected grouped LOC: {loc}")
+    require(
+        set(groups) == {"Python", "Rust"} and "files" not in loc,
+        f"Expected grouped LOC: {loc}",
+    )
     require(
         {item["rel_path"] for group in groups.values() for item in group["files"]}
         == {"lib.rs", "sample.py"},
@@ -176,16 +228,31 @@ def verify_tools(client, repo_dir, root, companions):
     task_text = "Préparer le café"
     added = client.call("todo_add", {**selection, "text": task_text})
     task_id = added["id"]
-    require(added["text"] == task_text and not added["completed"], f"Wrong task added: {added}")
+    require(
+        added["text"] == task_text and not added["completed"],
+        f"Wrong task added: {added}",
+    )
     stored = json.loads(list_path.read_text(encoding="utf-8"))
-    require(stored[task_id]["text"] == task_text and not stored[task_id]["completed"], "Add did not persist")
+    require(
+        stored[task_id]["text"] == task_text and not stored[task_id]["completed"],
+        "Add did not persist",
+    )
 
     prepared = client.call("palm_prepare_task", {**selection, "task_id": task_id})
-    require(prepared["task_text"] == task_text and prepared["pipe_command"], f"Bad pipeline: {prepared}")
+    require(
+        prepared["task_text"] == task_text and prepared["pipe_command"],
+        f"Bad pipeline: {prepared}",
+    )
     completed = client.call("todo_complete", {**selection, "task_ids": [task_id]})
-    require(completed["count"] == 1 and completed["tasks"][0]["id"] == task_id, f"Wrong task completed: {completed}")
+    require(
+        completed["count"] == 1 and completed["tasks"][0]["id"] == task_id,
+        f"Wrong task completed: {completed}",
+    )
     stored = json.loads(list_path.read_text(encoding="utf-8"))
-    require(stored[task_id]["text"] == task_text and stored[task_id]["completed"], "Complete did not persist")
+    require(
+        stored[task_id]["text"] == task_text and stored[task_id]["completed"],
+        "Complete did not persist",
+    )
 
     client.call("palm_get_presets")
     client.call("palm_get_config")
@@ -212,19 +279,37 @@ def verify_lookup(server, root, env, version, todo):
 
     with server_session(isolated_server, project, empty_env, version) as client:
         suite = client.call("bake_suite_info")
-        require(suite["installed_count"] == 0, f"Unexpected companion in server-only case: {suite}")
+        require(
+            suite["installed_count"] == 0,
+            f"Unexpected companion in server-only case: {suite}",
+        )
         client.call("todo_list", selection, expected_error="BAKE_TODO_BIN")
         report = cli(isolated_server, "--detect", cwd=project, env=empty_env)
-        require("Installed tools: 0 / 4" in report, f"CLI detected a local tool:\n{report}")
+        require(
+            "Installed tools: 0 / 4" in report, f"CLI detected a local tool:\n{report}"
+        )
 
     def check_todo(expected, cwd, case_env):
         report = cli(isolated_server, "--detect", cwd=cwd, env=case_env)
-        paths = [line.split(" path: ", 1)[1] for line in report.splitlines() if " path: " in line]
-        require([Path(path) for path in paths] == [expected], f"Wrong CLI resolution:\n{report}")
+        paths = [
+            line.split(" path: ", 1)[1]
+            for line in report.splitlines()
+            if " path: " in line
+        ]
+        require(
+            [Path(path) for path in paths] == [expected],
+            f"Wrong CLI resolution:\n{report}",
+        )
         with server_session(isolated_server, cwd, case_env, version) as client:
             suite = client.call("bake_suite_info")
-            require(Path(suite["tools"]["todo"]["path"]) == expected, f"Wrong MCP resolution: {suite}")
-            require(client.call("todo_list", selection) == [], "Selected Todo could not list the fixture")
+            require(
+                Path(suite["tools"]["todo"]["path"]) == expected,
+                f"Wrong MCP resolution: {suite}",
+            )
+            require(
+                client.call("todo_list", selection) == [],
+                "Selected Todo could not list the fixture",
+            )
 
     dev_env = {**empty_env, "BAKE_DEV_LOOKUP": "1"}
     check_todo(local_todo, project, dev_env)
@@ -237,12 +322,20 @@ def verify_lookup(server, root, env, version, todo):
 
     invalid_env = {**dev_env, override("todo"): str(project / "missing")}
     report = cli(isolated_server, "--detect", cwd=project, env=invalid_env)
-    require("BAKE_TODO_BIN must point to" in report, f"CLI ignored invalid override:\n{report}")
+    require(
+        "BAKE_TODO_BIN must point to" in report,
+        f"CLI ignored invalid override:\n{report}",
+    )
     with server_session(isolated_server, project, invalid_env, version) as client:
         suite = client.call("bake_suite_info")
         status = suite["tools"]["todo"]
-        require(not status["installed"] and "BAKE_TODO_BIN" in status["lookup_error"], f"Invalid override was ignored: {suite}")
-        client.call("todo_list", selection, expected_error="BAKE_TODO_BIN must point to")
+        require(
+            not status["installed"] and "BAKE_TODO_BIN" in status["lookup_error"],
+            f"Invalid override was ignored: {suite}",
+        )
+        client.call(
+            "todo_list", selection, expected_error="BAKE_TODO_BIN must point to"
+        )
 
 
 def smoke_test(server, repo_dir, root, companions):
@@ -252,25 +345,43 @@ def smoke_test(server, repo_dir, root, companions):
         clean_env.pop(override(name), None)
 
     version_line = cli(server, "--version", cwd=root, env=clean_env).strip().split()
-    require(len(version_line) == 2 and version_line[0] == "bake-mcp", f"Unexpected CLI version: {version_line}")
+    require(
+        len(version_line) == 2 and version_line[0] == "bake-mcp",
+        f"Unexpected CLI version: {version_line}",
+    )
     version = version_line[1]
-    pinned_env = {**clean_env, **{override(name): str(path) for name, path in companions.items()}}
+    pinned_env = {
+        **clean_env,
+        **{override(name): str(path) for name, path in companions.items()},
+    }
     with server_session(server, root, pinned_env, version) as client:
         verify_tools(client, repo_dir, root, companions)
     print("Full-suite MCP results and persisted Todo mutations verified.")
 
     verify_lookup(server, root, clean_env, version, companions["todo"])
-    print("Server-only startup, missing-tool error, and companion lookup order verified.")
+    print(
+        "Server-only startup, missing-tool error, and companion lookup order verified."
+    )
 
 
 def main():
     repo_dir = Path(__file__).resolve().parent.parent
-    parser = argparse.ArgumentParser(description="Smoke-test the selected Bake MCP and companion binaries")
-    parser.add_argument("--bin-dir", type=Path, default=repo_dir / "target" / "debug",
-                        help="default directory for the server and all four companions")
-    parser.add_argument("--server", type=Path, help="override the server executable path")
+    parser = argparse.ArgumentParser(
+        description="Smoke-test the selected Bake MCP and companion binaries"
+    )
+    parser.add_argument(
+        "--bin-dir",
+        type=Path,
+        default=repo_dir / "target" / "debug",
+        help="default directory for the server and all four companions",
+    )
+    parser.add_argument(
+        "--server", type=Path, help="override the server executable path"
+    )
     for name in COMPANIONS:
-        parser.add_argument(f"--{name}-bin", type=Path, help=f"override the {name} executable path")
+        parser.add_argument(
+            f"--{name}-bin", type=Path, help=f"override the {name} executable path"
+        )
 
     args = parser.parse_args()
     server = (args.server or args.bin_dir / binary("bake-mcp")).resolve()
@@ -280,7 +391,9 @@ def main():
     }
     for path in (server, *companions.values()):
         if not path.is_file():
-            parser.error(f"executable not found: {path}. Build the workspace or select the executable explicitly.")
+            parser.error(
+                f"executable not found: {path}. Build the workspace or select the executable explicitly."
+            )
 
     with tempfile.TemporaryDirectory(prefix="bake mcp smoke ") as directory:
         smoke_test(server, repo_dir, Path(directory).resolve(), companions)
