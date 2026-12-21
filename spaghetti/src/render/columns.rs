@@ -52,11 +52,11 @@ impl ColumnFormatter {
             out.push(' ');
         }
 
-        if let Some(sym) = symbols_str {
-            if !sym.is_empty() {
-                out.push(' ');
-                out.push_str(sym);
-            }
+        if let Some(sym) = symbols_str
+            && !sym.is_empty()
+        {
+            out.push(' ');
+            out.push_str(sym);
         }
 
         out
@@ -69,7 +69,7 @@ pub fn format_with_commas(n: usize) -> String {
     let len = s.len();
 
     for (i, ch) in s.chars().enumerate() {
-        if i > 0 && (len - i) % 3 == 0 {
+        if i > 0 && (len - i).is_multiple_of(3) {
             result.push(',');
         }
         result.push(ch);

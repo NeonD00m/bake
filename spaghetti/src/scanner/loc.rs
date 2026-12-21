@@ -24,7 +24,7 @@ pub fn count_lines(content: &str, lang: Language) -> CodeMetrics {
             | Language::CSharp
             | Language::Swift
             | Language::Kotlin
-            | Language::CSS => {
+            | Language::Css => {
                 if in_block_comment {
                     metrics.comments += 1;
                     if trimmed.contains("*/") {
@@ -48,7 +48,7 @@ pub fn count_lines(content: &str, lang: Language) -> CodeMetrics {
 
                 metrics.sloc += 1;
             }
-            Language::PHP => {
+            Language::Php => {
                 if in_block_comment {
                     metrics.comments += 1;
                     if trimmed.contains("*/") {
@@ -169,7 +169,7 @@ pub fn count_lines(content: &str, lang: Language) -> CodeMetrics {
 
                 metrics.sloc += 1;
             }
-            Language::HTML => {
+            Language::Html => {
                 if in_block_comment {
                     metrics.comments += 1;
                     if trimmed.contains("-->") {

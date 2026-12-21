@@ -1,6 +1,6 @@
+use super::types::Language;
 use std::collections::HashSet;
 use std::path::PathBuf;
-use super::types::Language;
 
 #[derive(Debug, Clone)]
 pub struct Config {

@@ -29,8 +29,8 @@ pub fn extract_imports(
         }
         Language::Rust => rust::extract_rust_imports(content, current_file, project_root),
         Language::Go => go::extract_go_imports(content, current_file, project_root),
-        Language::PHP => php::extract_php_imports(content, current_file, project_root),
-        Language::HTML | Language::CSS => {
+        Language::Php => php::extract_php_imports(content, current_file, project_root),
+        Language::Html | Language::Css => {
             web::extract_web_imports(content, lang, current_file, project_root)
         }
         _ => Vec::new(),
