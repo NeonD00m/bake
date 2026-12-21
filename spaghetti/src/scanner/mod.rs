@@ -108,7 +108,8 @@ fn scan_dir_recursive(
 
             if let Some(lang) = lang {
                 // If it's not explicitly registered as custom, verify language & extension filters
-                if !is_custom && !config.is_language_enabled(lang) || !config.is_ext_enabled(&ext) {
+                if !is_custom && (!config.is_language_enabled(lang) || !config.is_ext_enabled(&ext))
+                {
                     *ignored_count += 1;
                     continue;
                 }
