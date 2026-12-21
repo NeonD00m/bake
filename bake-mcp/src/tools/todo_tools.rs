@@ -39,9 +39,16 @@ pub struct TodoMutationRequest {
 }
 
 #[derive(Deserialize, JsonSchema)]
+#[serde(rename_all = "lowercase")]
+pub enum TodoTagAction {
+    Add,
+    Remove,
+}
+
+#[derive(Deserialize, JsonSchema)]
 #[schemars(transform = nullable_to_anyof)]
 pub struct TodoTagManageRequest {
-    pub action: String,
+    pub action: TodoTagAction,
     pub tags: Vec<String>,
     pub task_id: Option<usize>,
     pub query_tag: Option<String>,
@@ -50,9 +57,16 @@ pub struct TodoTagManageRequest {
 }
 
 #[derive(Deserialize, JsonSchema)]
+#[serde(rename_all = "lowercase")]
+pub enum TodoFileAction {
+    Attach,
+    Detach,
+}
+
+#[derive(Deserialize, JsonSchema)]
 #[schemars(transform = nullable_to_anyof)]
 pub struct TodoFileAttachRequest {
-    pub action: String,
+    pub action: TodoFileAction,
     pub files: Vec<String>,
     pub task_id: usize,
     pub personal: Option<bool>,

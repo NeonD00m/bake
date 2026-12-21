@@ -1,4 +1,5 @@
 use super::run_cli_command;
+use crate::tools::todo_tools::{TodoFileAction, TodoTagAction};
 use rmcp::ErrorData as McpError;
 use std::path::Path;
 
@@ -270,14 +271,18 @@ impl<'a> TodoAdapter<'a> {
 
     pub async fn tag_manage(
         &self,
-        action: &str, // "add" or "remove"
+        action: TodoTagAction,
         tags: &[String],
         task_id: Option<usize>,
         query_tag: Option<&str>,
         path: Option<&str>,
         personal: bool,
     ) -> Result<String, McpError> {
-        let mut args = vec![action, "--json"];
+        let command = match action {
+            TodoTagAction::Add => "add",
+            TodoTagAction::Remove => "remove",
+        };
+        let mut args = vec![command, "--json"];
         let id_str;
 
         if let Some(id) = task_id {
@@ -305,13 +310,17 @@ impl<'a> TodoAdapter<'a> {
 
     pub async fn file_attach(
         &self,
-        action: &str, // "attach" or "detach"
+        action: TodoFileAction,
         files: &[String],
         task_id: usize,
         path: Option<&str>,
         personal: bool,
     ) -> Result<String, McpError> {
-        let mut args = vec![action, "--json"];
+        let command = match action {
+            TodoFileAction::Attach => "attach",
+            TodoFileAction::Detach => "detach",
+        };
+        let mut args = vec![command, "--json"];
         let id_str = task_id.to_string();
         args.push(&id_str);
 

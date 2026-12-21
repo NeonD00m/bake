@@ -206,7 +206,7 @@ impl McpServer {
         let adapter = TodoAdapter::new(&bin);
         let res = adapter
             .tag_manage(
-                &params.action,
+                params.action,
                 &params.tags,
                 params.task_id,
                 params.query_tag.as_deref(),
@@ -227,7 +227,7 @@ impl McpServer {
         let adapter = TodoAdapter::new(&bin);
         let res = adapter
             .file_attach(
-                &params.action,
+                params.action,
                 &params.files,
                 params.task_id,
                 params.path.as_deref(),
