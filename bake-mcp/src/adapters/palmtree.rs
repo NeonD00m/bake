@@ -28,6 +28,14 @@ impl<'a> PalmtreeAdapter<'a> {
         request: &PalmPrepareTaskRequest,
         todo_bin: &Path,
     ) -> Result<String, McpError> {
+        let personal = request.personal.unwrap_or(false);
+        if request.path.is_some() && personal {
+            return Err(McpError::invalid_params(
+                "A task ID must identify one list. Use either path or personal.",
+                None,
+            ));
+        }
+
         let task_id = request.task_id;
         let id_str = task_id.to_string();
         let list_path = request
@@ -45,7 +53,6 @@ impl<'a> PalmtreeAdapter<'a> {
         if let Some(path) = list_path.as_deref() {
             selectors.extend(["-p", path_text(path)?]);
         }
-        let personal = request.personal.unwrap_or(false);
         if personal {
             selectors.push("--personal");
         }
@@ -53,12 +60,6 @@ impl<'a> PalmtreeAdapter<'a> {
         let mut args = vec!["list", id_str.as_str(), "--json"];
         args.extend(&selectors);
         let output = run_cli_command(todo_bin, &args, 5).await?;
-        if list_path.is_some() && personal && output.trim().is_empty() {
-            return Err(McpError::invalid_params(
-                "A task ID must identify one list. Use either path or personal.",
-                None,
-            ));
-        }
         let parsed: Value = serde_json::from_str(&output).map_err(|e| {
             McpError::internal_error(format!("Failed to parse todo output: {}", e), None)
         })?;

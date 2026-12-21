@@ -221,6 +221,20 @@ def verify_tools(client, repo_dir, root, companions):
         == {"lib.rs", "sample.py"},
         f"Missing LOC fixture files: {loc}",
     )
+    (sources / "schema.proto").write_text('syntax = "proto3";\n', encoding="utf-8")
+    tree = client.call(
+        "spaghetti_tree",
+        {
+            "path": str(sources),
+            "languages": ["rust"],
+            "extensions": ["rs"],
+            "include_extensions": ["proto"],
+        },
+    )
+    require(
+        {item["rel_path"] for item in tree["files"]} == {"lib.rs", "schema.proto"},
+        f"Custom extension should bypass language and extension filters: {tree}",
+    )
 
     list_path = root / "my_todo.json"
     list_path.write_text("[]\n", encoding="utf-8")
@@ -238,6 +252,26 @@ def verify_tools(client, repo_dir, root, companions):
         "Add did not persist",
     )
 
+    for tool, field, value, add, remove in (
+        ("todo_tag_manage", "tags", "smoke", "add", "remove"),
+        ("todo_file_attach", "files", str(sources / "lib.rs"), "attach", "detach"),
+    ):
+        arguments = {**selection, "task_id": task_id, field: [value]}
+        before = list_path.read_bytes()
+        client.call(
+            tool, {**arguments, "action": "unsupported"}, expected_error="unknown variant"
+        )
+        require(list_path.read_bytes() == before, f"{tool} changed the list on error")
+        added = client.call(tool, {**arguments, "action": add})
+        require(len(added["tasks"][0][field]) == 1, f"{tool} did not add: {added}")
+        removed = client.call(tool, {**arguments, "action": remove})
+        require(not removed["tasks"][0][field], f"{tool} did not remove: {removed}")
+
+    client.call(
+        "palm_prepare_task",
+        {**selection, "personal": True, "task_id": task_id},
+        expected_error="Use either path or personal",
+    )
     prepared = client.call("palm_prepare_task", {**selection, "task_id": task_id})
     require(
         prepared["task_text"] == task_text and prepared["pipe_command"],
