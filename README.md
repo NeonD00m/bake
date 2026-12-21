@@ -7,11 +7,37 @@ usually I focus on minimizing bloat and keeping it to the core necessary feature
 
 ## install
 
+### Download a binary
+
+Open the release for the tool you want and choose the archive that matches your
+operating system and CPU. You can run these binaries without installing Rust.
+
+| Tool | Release downloads |
+| --- | --- |
+| `todo` | [Todo 0.10.0](https://github.com/NeonD00m/bake/releases/tag/todo-v0.10.0) |
+| `palmtree` | [Palmtree 0.3.0](https://github.com/NeonD00m/bake/releases/tag/palmtree-v0.3.0) |
+| `spaghetti` | [Spaghetti 0.2.3](https://github.com/NeonD00m/bake/releases/tag/spaghetti-v0.2.3) |
+| `butternut` | [Butternut 0.3.0](https://github.com/NeonD00m/bake/releases/tag/butternut-v0.3.0) |
+| `bake-mcp` | [Bake MCP 0.1.0](https://github.com/NeonD00m/bake/releases/tag/bake-mcp-v0.1.0) |
+
+- **Windows x64.** Extract the `-windows-x64.zip` archive. Move the `.exe` to a
+  directory such as `%LOCALAPPDATA%\Programs\Bake\bin`. Add that directory to
+  your user `Path` under **Edit environment variables for your account**.
+- **Linux x64 and Apple silicon Macs.** Choose `-linux-x64.tar.gz` or
+  `-macos-arm64.tar.gz` and extract it with `tar -xzf`. Move the executable
+  to `~/.local/bin` (create the directory if needed). If your shell cannot find
+  it, add `export PATH="$HOME/.local/bin:$PATH"` to your shell's startup file.
+
+Open a fresh terminal and run the installed command with `--version`, such as
+`palmtree --version`. If you installed Bake MCP, follow the
+[MCP quick start](bake-mcp/README.md#quick-start-with-downloaded-binaries).
+
 ### Build from source
 
 Use Rust 1.97.1 with Cargo, the toolchain used by the CI workflows. With rustup,
 install it with `rustup toolchain install 1.97.1 --profile minimal`. To select it
 for an install command, use `cargo +1.97.1` in place of `cargo`.
+The workspace checks run on Windows x64, Linux x64, and macOS arm64.
 
 Clone or download this repo and open a terminal in the checkout. If you're reading
 this on a feature branch, check out that branch before installing.
