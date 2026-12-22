@@ -14,7 +14,7 @@ operating system and CPU. You can run these binaries without installing Rust.
 
 | Tool | Release downloads |
 | --- | --- |
-| `todo` | [Todo 0.10.0](https://github.com/NeonD00m/bake/releases/tag/todo-v0.10.0) |
+| `todo` | [Todo 0.10.1](https://github.com/NeonD00m/bake/releases/tag/todo-v0.10.1) |
 | `palmtree` | [Palmtree 0.3.0](https://github.com/NeonD00m/bake/releases/tag/palmtree-v0.3.0) |
 | `spaghetti` | [Spaghetti 0.2.3](https://github.com/NeonD00m/bake/releases/tag/spaghetti-v0.2.3) |
 | `butternut` | [Butternut 0.3.0](https://github.com/NeonD00m/bake/releases/tag/butternut-v0.3.0) |
