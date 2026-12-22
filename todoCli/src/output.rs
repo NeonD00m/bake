@@ -192,14 +192,6 @@ pub fn format_task(id: usize, task: &Task, conf: &DisplayConfig) -> String {
 }
 
 pub fn list_task(mut args: Vec<String>, targets: &[TodoTarget], json_mode: bool) {
-    if targets.is_empty() {
-        if json_mode {
-            println!("[]");
-        } else {
-            println!("No todo files found.");
-        }
-        return;
-    }
     args.remove(0); // remove command name
     args.remove(0); // remove subcommand name
     let display = config_display(&mut args);
@@ -208,6 +200,15 @@ pub fn list_task(mut args: Vec<String>, targets: &[TodoTarget], json_mode: bool)
 
     let page_opt = extract_flag_values(&mut args, "--page", "--page").pop();
     reject_unknown_flags(&args, "list");
+
+    if targets.is_empty() {
+        if json_mode {
+            println!("[]");
+        } else {
+            println!("No todo files found.");
+        }
+        return;
+    }
     let requested_page: usize = page_opt
         .as_ref()
         .and_then(|s| s.parse::<usize>().ok())

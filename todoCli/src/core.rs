@@ -73,7 +73,7 @@ pub fn extract_flag_values(
         .position(|arg| arg == short_flag || arg == long_flag)
     {
         let flag = args.remove(pos);
-        if pos >= args.len() {
+        if pos >= args.len() || is_flag_token(&args[pos]) {
             eprintln!("Error: Flag '{}' requires a value.", flag);
             process::exit(1);
         }
@@ -195,16 +195,62 @@ fn discover_recursive(
     }
 }
 
+fn normalize_target_path(path: &Path) -> PathBuf {
+    use std::path::Component;
+
+    if let Ok(canonical) = path.canonicalize() {
+        return canonical;
+    }
+
+    let abs = std::path::absolute(path).unwrap_or_else(|_| path.to_path_buf());
+    let mut normalized = PathBuf::new();
+    for component in abs.components() {
+        match component {
+            Component::CurDir => {}
+            Component::ParentDir => {
+                if !normalized.pop() {
+                    normalized.push(component);
+                }
+            }
+            _ => normalized.push(component),
+        }
+    }
+
+    let mut tail = Vec::new();
+    let mut existing = normalized.as_path();
+    while let Some(name) = existing.file_name() {
+        if let Ok(canonical) = existing.canonicalize() {
+            let mut result = canonical;
+            for part in tail.into_iter().rev() {
+                result.push(part);
+            }
+            return result;
+        }
+        tail.push(name);
+        match existing.parent() {
+            Some(parent) => existing = parent,
+            None => break,
+        }
+    }
+
+    if let Ok(canonical) = existing.canonicalize() {
+        let mut result = canonical;
+        for part in tail.into_iter().rev() {
+            result.push(part);
+        }
+        return result;
+    }
+
+    normalized
+}
+
 fn deduplicate_targets(raw_targets: Vec<TodoTarget>) -> Vec<TodoTarget> {
     let mut deduplicated: Vec<TodoTarget> = Vec::new();
     for target in raw_targets {
-        let is_dup = deduplicated.iter().any(|existing| {
-            if let (Ok(c1), Ok(c2)) = (target.path.canonicalize(), existing.path.canonicalize()) {
-                c1 == c2
-            } else {
-                target.path == existing.path
-            }
-        });
+        let normalized = normalize_target_path(&target.path);
+        let is_dup = deduplicated
+            .iter()
+            .any(|existing| normalize_target_path(&existing.path) == normalized);
         if !is_dup {
             deduplicated.push(target);
         }

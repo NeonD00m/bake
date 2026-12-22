@@ -245,6 +245,8 @@ pub fn scan_tasks(args: Vec<String>, targets: &[TodoTarget], json_mode: bool) {
 }
 
 pub fn import_tasks(mut args: Vec<String>, targets: &[TodoTarget], json_mode: bool) {
+    let apply = find_arg_and_remove(&mut args, "--apply", "--apply").is_some();
+    reject_unknown_flags(&args[2..], "import");
     if targets.is_empty() {
         if json_mode {
             println!("[]");
@@ -254,8 +256,6 @@ pub fn import_tasks(mut args: Vec<String>, targets: &[TodoTarget], json_mode: bo
         return;
     }
 
-    let apply = find_arg_and_remove(&mut args, "--apply", "--apply").is_some();
-    reject_unknown_flags(&args[2..], "import");
     let primary_path = &targets[0].path;
     let mut found_todos = Vec::new();
 

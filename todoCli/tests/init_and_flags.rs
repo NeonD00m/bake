@@ -268,3 +268,86 @@ fn valid_flags_and_dashed_text_still_work() -> io::Result<()> {
     assert!(!String::from_utf8_lossy(&help_init.stdout).contains("--discover"));
     Ok(())
 }
+
+#[test]
+fn unknown_flags_fail_even_when_discover_finds_no_targets() -> io::Result<()> {
+    let scratch = ScratchDir::create()?;
+    let cases: &[&[&str]] = &[
+        &["new", "-d", "--bogus"],
+        &["add", "-d", "--bogus"],
+        &["remove", "-d", "--bogus"],
+        &["edit", "-d", "--bogus"],
+        &["attach", "-d", "--bogus"],
+        &["detach", "-d", "--bogus"],
+        &["list", "-d", "--bogus"],
+        &["complete", "-d", "--bogus"],
+        &["undo", "-d", "--bogus"],
+        &["delete", "-d", "--bogus"],
+        &["scan", "-d", "--bogus"],
+        &["import", "-d", "--bogus"],
+    ];
+
+    for args in cases {
+        let output = todo(&scratch.0, args);
+        assert!(!output.status.success(), "expected failure for {args:?}");
+        let stderr = String::from_utf8_lossy(&output.stderr);
+        assert!(
+            stderr.contains("Unknown flag '--bogus'"),
+            "unexpected stderr for {args:?}: {stderr}"
+        );
+    }
+    Ok(())
+}
+
+#[test]
+fn flag_shaped_values_are_rejected_for_value_flags() -> io::Result<()> {
+    let scratch = ScratchDir::create()?;
+    assert!(todo(&scratch.0, &["init"]).status.success());
+
+    let cases: &[&[&str]] = &[
+        &["new", "task", "--tag", "--persona"],
+        &["init", "-p", "--bogus"],
+        &["list", "-s", "--bogus"],
+        &["list", "--page", "--bogus"],
+    ];
+
+    for args in cases {
+        let output = todo(&scratch.0, args);
+        assert!(!output.status.success(), "expected failure for {args:?}");
+        let stderr = String::from_utf8_lossy(&output.stderr);
+        assert!(
+            stderr.contains("requires a value"),
+            "unexpected stderr for {args:?}: {stderr}"
+        );
+    }
+    Ok(())
+}
+
+#[test]
+fn init_deduplicates_nonexistent_path_aliases() -> io::Result<()> {
+    let scratch = ScratchDir::create()?;
+    let abs = scratch.0.join("nested").join("list.json");
+    let output = todo(
+        &scratch.0,
+        &[
+            "init",
+            "--path",
+            "./nested/sub/../list.json",
+            "--path",
+            abs.to_str().unwrap(),
+        ],
+    );
+    assert!(
+        output.status.success(),
+        "stderr: {}",
+        String::from_utf8_lossy(&output.stderr)
+    );
+    assert_eq!(fs::read_to_string(&abs)?, "[]");
+    let stdout = String::from_utf8_lossy(&output.stdout);
+    assert_eq!(
+        stdout.lines().count(),
+        1,
+        "expected single initialized target, got: {stdout}"
+    );
+    Ok(())
+}
