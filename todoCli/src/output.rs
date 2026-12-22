@@ -60,15 +60,16 @@ impl QueryConfig {
 }
 
 pub fn config_display(args: &mut Vec<String>) -> DisplayConfig {
-    if find_arg_and_remove(args, "-a", "--all").is_some() {
-        return DisplayConfig::ALL;
-    }
-
+    let all = find_arg_and_remove(args, "-a", "--all").is_some();
     let markdown = find_arg_and_remove(args, "-m", "--markdown").is_some();
     let show_completion = find_arg_and_remove(args, "-C", "--completion").is_some();
     let show_number = find_arg_and_remove(args, "-n", "--number").is_some();
     let show_files = find_arg_and_remove(args, "-f", "--files").is_some();
     let show_tags = find_arg_and_remove(args, "-T", "--tags").is_some();
+
+    if all {
+        return DisplayConfig::ALL;
+    }
 
     if !markdown && !show_completion && !show_number && !show_files && !show_tags {
         return DisplayConfig::DEFAULT;
@@ -191,6 +192,15 @@ pub fn format_task(id: usize, task: &Task, conf: &DisplayConfig) -> String {
 }
 
 pub fn list_task(mut args: Vec<String>, targets: &[TodoTarget], json_mode: bool) {
+    args.remove(0); // remove command name
+    args.remove(0); // remove subcommand name
+    let display = config_display(&mut args);
+    let query = config_query(&mut args);
+    let raw = find_arg_and_remove(&mut args, "-r", "--raw").is_some();
+
+    let page_opt = extract_flag_values(&mut args, "--page", "--page").pop();
+    reject_unknown_flags(&args, "list");
+
     if targets.is_empty() {
         if json_mode {
             println!("[]");
@@ -199,13 +209,6 @@ pub fn list_task(mut args: Vec<String>, targets: &[TodoTarget], json_mode: bool)
         }
         return;
     }
-    args.remove(0); // remove command name
-    args.remove(0); // remove subcommand name
-    let display = config_display(&mut args);
-    let query = config_query(&mut args);
-    let raw = find_arg_and_remove(&mut args, "-r", "--raw").is_some();
-
-    let page_opt = extract_flag_values(&mut args, "--page", "--page").pop();
     let requested_page: usize = page_opt
         .as_ref()
         .and_then(|s| s.parse::<usize>().ok())

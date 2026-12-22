@@ -61,15 +61,6 @@ pub fn discover_cmd(targets: &[TodoTarget], json_mode: bool) {
 }
 
 pub fn new_task(mut args: Vec<String>, targets: &[TodoTarget], json_mode: bool) {
-    if targets.is_empty() {
-        if json_mode {
-            eprintln!("Error: No todo file target available.");
-            std::process::exit(1);
-        }
-        println!("No todo file target available.");
-        return;
-    }
-
     let verbose = find_arg_and_remove(&mut args, "-v", "--verbose").is_some();
     let raw_tags = extract_flag_values(&mut args, "-t", "--tag");
     let mut tags = Vec::new();
@@ -80,6 +71,17 @@ pub fn new_task(mut args: Vec<String>, targets: &[TodoTarget], json_mode: bool) 
     }
 
     let raw_files = extract_flag_values(&mut args, "-a", "--attach");
+    reject_unknown_flags(&args[2..], "new");
+
+    if targets.is_empty() {
+        if json_mode {
+            eprintln!("Error: No todo file target available.");
+            std::process::exit(1);
+        }
+        println!("No todo file target available.");
+        return;
+    }
+
     let valid_files: Vec<PathBuf> = raw_files
         .iter()
         .filter_map(|p| {
@@ -230,6 +232,11 @@ pub fn new_task(mut args: Vec<String>, targets: &[TodoTarget], json_mode: bool) 
 }
 
 pub fn add_tags(mut args: Vec<String>, targets: &[TodoTarget], json_mode: bool) {
+    let verbose = find_arg_and_remove(&mut args, "-v", "--verbose").is_some();
+    let has_query = find_arg_and_remove(&mut args, "-q", "--query").is_some();
+    let query = has_query.then(|| config_query(&mut args));
+    reject_unknown_flags(&args[2..], "add");
+
     if targets.is_empty() {
         if json_mode {
             println!("[]");
@@ -239,11 +246,7 @@ pub fn add_tags(mut args: Vec<String>, targets: &[TodoTarget], json_mode: bool) 
         return;
     }
 
-    let verbose = find_arg_and_remove(&mut args, "-v", "--verbose").is_some();
-    let has_query = find_arg_and_remove(&mut args, "-q", "--query").is_some();
-
-    if has_query {
-        let query = config_query(&mut args);
+    if let Some(query) = query {
         if args.len() < 3 {
             if json_mode {
                 eprintln!("Error: No tags provided to add.");
@@ -399,6 +402,10 @@ pub fn add_tags(mut args: Vec<String>, targets: &[TodoTarget], json_mode: bool) 
 }
 
 pub fn remove_tags(mut args: Vec<String>, targets: &[TodoTarget], json_mode: bool) {
+    let has_query = find_arg_and_remove(&mut args, "-q", "--query").is_some();
+    let query = has_query.then(|| config_query(&mut args));
+    reject_unknown_flags(&args[2..], "remove");
+
     if targets.is_empty() {
         if json_mode {
             println!("[]");
@@ -408,9 +415,7 @@ pub fn remove_tags(mut args: Vec<String>, targets: &[TodoTarget], json_mode: boo
         return;
     }
 
-    let has_query = find_arg_and_remove(&mut args, "-q", "--query").is_some();
-    if has_query {
-        let query = config_query(&mut args);
+    if let Some(query) = query {
         if args.len() < 3 {
             if json_mode {
                 eprintln!("Error: No tags provided to remove.");
@@ -551,7 +556,11 @@ pub fn remove_tags(mut args: Vec<String>, targets: &[TodoTarget], json_mode: boo
     }
 }
 
-pub fn edit_task(args: Vec<String>, targets: &[TodoTarget], json_mode: bool) {
+pub fn edit_task(mut args: Vec<String>, targets: &[TodoTarget], json_mode: bool) {
+    let overwrite = find_arg_and_remove(&mut args, "-o", "--overwrite").is_some();
+    let rewrite = find_arg_and_remove(&mut args, "-r", "--rewrite").is_some();
+    reject_unknown_flags(&args[2..], "edit");
+
     if targets.is_empty() {
         if json_mode {
             eprintln!("Error: No todo files found.");
@@ -581,7 +590,6 @@ pub fn edit_task(args: Vec<String>, targets: &[TodoTarget], json_mode: bool) {
         );
         return;
     }
-    let overwrite = args.iter().any(|arg| arg == "--overwrite" || arg == "-o");
     let task_number: usize = match args.get(2).and_then(|s| s.parse().ok()) {
         Some(num) => num,
         None => {
@@ -668,7 +676,6 @@ pub fn edit_task(args: Vec<String>, targets: &[TodoTarget], json_mode: bool) {
     }
 
     // get input
-    let rewrite = args.iter().any(|arg| arg == "--rewrite" || arg == "-r");
     let mut rl = match DefaultEditor::new() {
         Err(e) => {
             eprintln!("Failed to load history: {}", e);
@@ -703,6 +710,11 @@ pub fn edit_task(args: Vec<String>, targets: &[TodoTarget], json_mode: bool) {
 }
 
 pub fn attach_files(mut args: Vec<String>, targets: &[TodoTarget], json_mode: bool) {
+    let verbose = find_arg_and_remove(&mut args, "-v", "--verbose").is_some();
+    let has_query = find_arg_and_remove(&mut args, "-q", "--query").is_some();
+    let query = has_query.then(|| config_query(&mut args));
+    reject_unknown_flags(&args[2..], "attach");
+
     if targets.is_empty() {
         if json_mode {
             println!("[]");
@@ -712,11 +724,7 @@ pub fn attach_files(mut args: Vec<String>, targets: &[TodoTarget], json_mode: bo
         return;
     }
 
-    let verbose = find_arg_and_remove(&mut args, "-v", "--verbose").is_some();
-    let has_query = find_arg_and_remove(&mut args, "-q", "--query").is_some();
-
-    if has_query {
-        let query = config_query(&mut args);
+    if let Some(query) = query {
         let file_args: Vec<String> = args[2..]
             .iter()
             .filter(|a| !a.starts_with('-'))
@@ -893,6 +901,11 @@ pub fn attach_files(mut args: Vec<String>, targets: &[TodoTarget], json_mode: bo
 }
 
 pub fn detach_files(mut args: Vec<String>, targets: &[TodoTarget], json_mode: bool) {
+    let verbose = find_arg_and_remove(&mut args, "-v", "--verbose").is_some();
+    let has_query = find_arg_and_remove(&mut args, "-q", "--query").is_some();
+    let query = has_query.then(|| config_query(&mut args));
+    reject_unknown_flags(&args[2..], "detach");
+
     if targets.is_empty() {
         if json_mode {
             println!("[]");
@@ -902,11 +915,7 @@ pub fn detach_files(mut args: Vec<String>, targets: &[TodoTarget], json_mode: bo
         return;
     }
 
-    let verbose = find_arg_and_remove(&mut args, "-v", "--verbose").is_some();
-    let has_query = find_arg_and_remove(&mut args, "-q", "--query").is_some();
-
-    if has_query {
-        let query = config_query(&mut args);
+    if let Some(query) = query {
         let file_args: Vec<String> = args[2..]
             .iter()
             .filter(|a| !a.starts_with('-'))
@@ -1078,26 +1087,8 @@ pub fn detach_files(mut args: Vec<String>, targets: &[TodoTarget], json_mode: bo
 }
 
 pub fn complete_task(mut args: Vec<String>, targets: &[TodoTarget], mark: bool, json_mode: bool) {
-    if targets.is_empty() {
-        if json_mode {
-            println!("[]");
-        } else {
-            println!("No todo files found.");
-        }
-        return;
-    }
-
-    if args.len() < 3 {
-        if json_mode {
-            eprintln!("Error: No task number provided.");
-            std::process::exit(1);
-        }
-        println!(
-            "No task number provided.\nTry '{} help complete' for more details.",
-            CMD_NAME
-        );
-        return;
-    }
+    let cmd_name = if mark { "complete" } else { "undo" };
+    let had_args = args.len() >= 3;
     args.remove(0); // remove command name
     args.remove(0); // remove subcommand name
 
@@ -1107,6 +1098,28 @@ pub fn complete_task(mut args: Vec<String>, targets: &[TodoTarget], mark: bool, 
     } else {
         QueryConfig::DEFAULT
     };
+    reject_unknown_flags(&args, cmd_name);
+
+    if targets.is_empty() {
+        if json_mode {
+            println!("[]");
+        } else {
+            println!("No todo files found.");
+        }
+        return;
+    }
+
+    if !had_args {
+        if json_mode {
+            eprintln!("Error: No task number provided.");
+            std::process::exit(1);
+        }
+        println!(
+            "No task number provided.\nTry '{} help {}' for more details.",
+            CMD_NAME, cmd_name
+        );
+        return;
+    }
 
     let loose_indices: Vec<usize> = args
         .iter()
@@ -1251,6 +1264,18 @@ pub fn complete_task(mut args: Vec<String>, targets: &[TodoTarget], mark: bool, 
 }
 
 pub fn delete_task(mut args: Vec<String>, targets: &[TodoTarget], json_mode: bool) {
+    let had_args = args.len() >= 3;
+    args.remove(0); // remove command name
+    args.remove(0); // remove subcommand name
+
+    let has_query = find_arg_and_remove(&mut args, "-q", "--query").is_some();
+    let query = if has_query {
+        config_query(&mut args)
+    } else {
+        QueryConfig::DEFAULT
+    };
+    reject_unknown_flags(&args, "delete");
+
     if targets.is_empty() {
         if json_mode {
             println!("[]");
@@ -1260,7 +1285,7 @@ pub fn delete_task(mut args: Vec<String>, targets: &[TodoTarget], json_mode: boo
         return;
     }
 
-    if args.len() < 3 {
+    if !had_args {
         if json_mode {
             eprintln!("Error: No task number or query provided.");
             std::process::exit(1);
@@ -1271,15 +1296,6 @@ pub fn delete_task(mut args: Vec<String>, targets: &[TodoTarget], json_mode: boo
         );
         return;
     }
-    args.remove(0); // remove command name
-    args.remove(0); // remove subcommand name
-
-    let has_query = find_arg_and_remove(&mut args, "-q", "--query").is_some();
-    let query = if has_query {
-        config_query(&mut args)
-    } else {
-        QueryConfig::DEFAULT
-    };
 
     let loose_indices: Vec<usize> = args
         .iter()
