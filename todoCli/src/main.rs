@@ -176,14 +176,21 @@ fn do_help(args: &[String]) {
         let personal_display = personal_path()
             .map(|p| p.display().to_string())
             .unwrap_or_else(|| "~\\my_todo.json".to_string());
-        println!(
-            "\t{:24} manually select which todo list file to use (can specify multiple)\n\t{:24} uses the device user's personal todo list at {}\n\t{:24} recursively discover all todo list files\n\t{:24} max directory depth when discovering todo lists\n",
-            "-p, --path <PATH>",
-            "--personal",
-            personal_display,
-            "-d, --discover",
-            "--depth <NUMBER>"
-        );
+        if cmd == "init" {
+            println!(
+                "\t{:24} manually select which todo list file to use (can specify multiple)\n\t{:24} uses the device user's personal todo list at {}\n",
+                "-p, --path <PATH>", "--personal", personal_display
+            );
+        } else {
+            println!(
+                "\t{:24} manually select which todo list file to use (can specify multiple)\n\t{:24} uses the device user's personal todo list at {}\n\t{:24} recursively discover all todo list files\n\t{:24} max directory depth when discovering todo lists\n",
+                "-p, --path <PATH>",
+                "--personal",
+                personal_display,
+                "-d, --discover",
+                "--depth <NUMBER>"
+            );
+        }
     } else {
         // General top-level help
         println!("Usage: {} [COMMAND] [FLAGS]\n", CMD_NAME);
@@ -227,6 +234,29 @@ fn do_help(args: &[String]) {
     }
 }
 
+fn command_is_init(args: &[String]) -> bool {
+    let mut i = 1;
+    while i < args.len() {
+        let arg = args[i].as_str();
+        match arg {
+            "-p" | "--path" | "--depth" => i += 2,
+            "--personal" | "-d" | "--discover" => i += 1,
+            _ if is_flag_token(arg) => i += 1,
+            _ => return match_shortcut(arg) == "init",
+        }
+    }
+    false
+}
+
+fn refuse_existing_list(path: &std::path::Path) -> ! {
+    eprintln!(
+        "Error: Todo list '{}' already exists; refusing to overwrite it. Use '{} clean' to delete it.",
+        path.display(),
+        CMD_NAME
+    );
+    std::process::exit(1);
+}
+
 fn main() {
     let mut args: Vec<String> = env::args().collect();
     let json_mode = find_arg_and_remove(&mut args, "-j", "--json").is_some();
@@ -245,11 +275,17 @@ fn main() {
         return;
     }
 
-    let has_discover_cmd = args.iter().any(|s| {
-        let sc = match_shortcut(s.as_str());
-        sc == "discover"
-    });
-    let targets = resolve_targets(&mut args, has_discover_cmd);
+    let is_init_cmd = command_is_init(&args);
+    let has_discover_cmd = !is_init_cmd
+        && args.iter().any(|s| {
+            let sc = match_shortcut(s.as_str());
+            sc == "discover"
+        });
+    let targets = if is_init_cmd {
+        resolve_init_targets(&mut args)
+    } else {
+        resolve_targets(&mut args, has_discover_cmd)
+    };
 
     if args.len() < 2 {
         if has_discover_cmd {
@@ -274,8 +310,30 @@ fn main() {
     // figure out whether user wants to
     match cmd {
         "init" => {
+            reject_unknown_flags(&args[2..], "init");
+            if let Some(extra) = args.get(2) {
+                eprintln!(
+                    "Error: Unexpected argument '{}' for 'init'. Use '-p/--path <PATH>' or '--personal' to choose a location, or omit them to initialize ./{}.",
+                    extra, FILE_NAME
+                );
+                std::process::exit(1);
+            }
             for target in &targets {
-                ListWrite::lock(&target.path).save(&[]);
+                if target.path.symlink_metadata().is_ok() {
+                    refuse_existing_list(&target.path);
+                }
+            }
+            for target in &targets {
+                if let Err(error) = create_empty_list(&target.path) {
+                    if error.kind() == std::io::ErrorKind::AlreadyExists {
+                        refuse_existing_list(&target.path);
+                    }
+                    eprintln!(
+                        "Error creating todo list '{}': {error}",
+                        target.path.display()
+                    );
+                    std::process::exit(1);
+                }
                 if json_mode {
                     println!(
                         "{{\"status\":\"initialized\",\"path\":{}}}",
@@ -287,7 +345,10 @@ fn main() {
                 }
             }
         }
-        "discover" => discover_cmd(&targets, json_mode),
+        "discover" => {
+            reject_unknown_flags(&args[2..], "discover");
+            discover_cmd(&targets, json_mode);
+        }
         "new" => new_task(args, &targets, json_mode),
         "add" => add_tags(args, &targets, json_mode),
         "edit" => edit_task(args, &targets, json_mode),
@@ -300,8 +361,16 @@ fn main() {
         "complete" => complete_task(args, &targets, true, json_mode),
         "undo" => complete_task(args, &targets, false, json_mode),
         "delete" => delete_task(args, &targets, json_mode),
-        "clean" => clean_task(&targets, json_mode),
+        "clean" => {
+            reject_unknown_flags(&args[2..], "clean");
+            clean_task(&targets, json_mode);
+        }
+        "help" => {
+            reject_unknown_flags(&args[2..], "help");
+            do_help(&args);
+        }
         "--version" => {
+            reject_unknown_flags(&args[2..], "--version");
             if json_mode {
                 println!("{{\"version\":\"{}\"}}", env!("CARGO_PKG_VERSION"));
             } else {
@@ -309,11 +378,18 @@ fn main() {
             }
         }
         &_ => {
+            let unknown = args.get(1).map(|s| s.as_str()).unwrap_or("");
+            if is_flag_token(unknown) {
+                eprintln!(
+                    "Error: Unknown flag '{}'. Run '{} help' for usage.",
+                    unknown, CMD_NAME
+                );
+                std::process::exit(1);
+            }
             if json_mode {
                 eprintln!(
                     "Error: Unknown command '{}'. Run '{} help' for available commands.",
-                    args.get(1).map(|s| s.as_str()).unwrap_or(""),
-                    CMD_NAME
+                    unknown, CMD_NAME
                 );
                 std::process::exit(1);
             }

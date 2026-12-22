@@ -48,6 +48,20 @@ pub fn find_arg_and_remove(
     None
 }
 
+pub fn is_flag_token(arg: &str) -> bool {
+    arg.starts_with('-') && arg.len() > 1 && !arg.chars().any(char::is_whitespace)
+}
+
+pub fn reject_unknown_flags(args: &[String], cmd: &str) {
+    if let Some(flag) = args.iter().find(|arg| is_flag_token(arg)) {
+        eprintln!(
+            "Error: Unknown flag '{}' for '{}'. Run '{} help {}' for usage.",
+            flag, cmd, CMD_NAME, cmd
+        );
+        process::exit(1);
+    }
+}
+
 pub fn extract_flag_values(
     args: &mut Vec<String>,
     short_flag: &str,
@@ -58,10 +72,12 @@ pub fn extract_flag_values(
         .iter()
         .position(|arg| arg == short_flag || arg == long_flag)
     {
-        args.remove(pos);
-        if pos < args.len() {
-            values.push(args.remove(pos));
+        let flag = args.remove(pos);
+        if pos >= args.len() {
+            eprintln!("Error: Flag '{}' requires a value.", flag);
+            process::exit(1);
         }
+        values.push(args.remove(pos));
     }
     values
 }
@@ -179,6 +195,48 @@ fn discover_recursive(
     }
 }
 
+fn deduplicate_targets(raw_targets: Vec<TodoTarget>) -> Vec<TodoTarget> {
+    let mut deduplicated: Vec<TodoTarget> = Vec::new();
+    for target in raw_targets {
+        let is_dup = deduplicated.iter().any(|existing| {
+            if let (Ok(c1), Ok(c2)) = (target.path.canonicalize(), existing.path.canonicalize()) {
+                c1 == c2
+            } else {
+                target.path == existing.path
+            }
+        });
+        if !is_dup {
+            deduplicated.push(target);
+        }
+    }
+
+    deduplicated
+}
+
+pub fn resolve_init_targets(args: &mut Vec<String>) -> Vec<TodoTarget> {
+    let use_personal = find_arg_and_remove(args, "--personal", "--personal").is_some();
+    let path_inputs = extract_flag_values(args, "-p", "--path");
+
+    let mut raw_targets: Vec<TodoTarget> = Vec::new();
+    for p_str in path_inputs {
+        raw_targets.push(make_target(PathBuf::from(p_str), false));
+    }
+
+    if use_personal {
+        let Some(personal) = personal_path() else {
+            eprintln!("Error: Could not determine the user's home directory for '--personal'.");
+            process::exit(1);
+        };
+        raw_targets.push(make_target(personal, true));
+    }
+
+    if raw_targets.is_empty() {
+        raw_targets.push(make_target(PathBuf::from(FILE_NAME), false));
+    }
+
+    deduplicate_targets(raw_targets)
+}
+
 pub fn resolve_targets(args: &mut Vec<String>, is_discover_cmd: bool) -> Vec<TodoTarget> {
     let use_personal = find_arg_and_remove(args, "--personal", "--personal").is_some();
     let path_inputs = extract_flag_values(args, "-p", "--path");
@@ -223,21 +281,7 @@ pub fn resolve_targets(args: &mut Vec<String>, is_discover_cmd: bool) -> Vec<Tod
         raw_targets.push(make_target(find_file(), false));
     }
 
-    let mut deduplicated: Vec<TodoTarget> = Vec::new();
-    for target in raw_targets {
-        let is_dup = deduplicated.iter().any(|existing| {
-            if let (Ok(c1), Ok(c2)) = (target.path.canonicalize(), existing.path.canonicalize()) {
-                c1 == c2
-            } else {
-                target.path == existing.path
-            }
-        });
-        if !is_dup {
-            deduplicated.push(target);
-        }
-    }
-
-    deduplicated
+    deduplicate_targets(raw_targets)
 }
 
 fn get_volume_id(path: &Path) -> io::Result<u64> {
@@ -452,6 +496,27 @@ fn resolve_list_path(path: &Path) -> io::Result<PathBuf> {
         }
         Err(error) => Err(error),
     }
+}
+
+pub fn create_empty_list(path: &Path) -> io::Result<()> {
+    let path = path_to_file(path);
+    let list = ListWrite::acquire(&path, true)?;
+    if path.symlink_metadata().is_ok() {
+        return Err(io::Error::new(
+            io::ErrorKind::AlreadyExists,
+            "todo list already exists",
+        ));
+    }
+    let mut file = fs::OpenOptions::new()
+        .write(true)
+        .create_new(true)
+        .open(&list.path)?;
+    let result = file.write_all(b"[]").and_then(|()| file.sync_all());
+    drop(file);
+    if result.is_err() {
+        let _ = fs::remove_file(&list.path);
+    }
+    result
 }
 
 pub fn remove_list(path: &Path) -> io::Result<()> {

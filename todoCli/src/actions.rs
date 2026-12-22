@@ -80,6 +80,7 @@ pub fn new_task(mut args: Vec<String>, targets: &[TodoTarget], json_mode: bool) 
     }
 
     let raw_files = extract_flag_values(&mut args, "-a", "--attach");
+    reject_unknown_flags(&args[2..], "new");
     let valid_files: Vec<PathBuf> = raw_files
         .iter()
         .filter_map(|p| {
@@ -244,6 +245,7 @@ pub fn add_tags(mut args: Vec<String>, targets: &[TodoTarget], json_mode: bool) 
 
     if has_query {
         let query = config_query(&mut args);
+        reject_unknown_flags(&args[2..], "add");
         if args.len() < 3 {
             if json_mode {
                 eprintln!("Error: No tags provided to add.");
@@ -319,6 +321,7 @@ pub fn add_tags(mut args: Vec<String>, targets: &[TodoTarget], json_mode: bool) 
     }
 
     // Operating by task index
+    reject_unknown_flags(&args[2..], "add");
     if targets.len() > 1 {
         eprintln!(
             "Error: Cannot use task indices across multiple todo files. Use a single file with --path or use --query instead."
@@ -411,6 +414,7 @@ pub fn remove_tags(mut args: Vec<String>, targets: &[TodoTarget], json_mode: boo
     let has_query = find_arg_and_remove(&mut args, "-q", "--query").is_some();
     if has_query {
         let query = config_query(&mut args);
+        reject_unknown_flags(&args[2..], "remove");
         if args.len() < 3 {
             if json_mode {
                 eprintln!("Error: No tags provided to remove.");
@@ -476,6 +480,7 @@ pub fn remove_tags(mut args: Vec<String>, targets: &[TodoTarget], json_mode: boo
     }
 
     // Operating by task index
+    reject_unknown_flags(&args[2..], "remove");
     if targets.len() > 1 {
         eprintln!(
             "Error: Cannot use task indices across multiple todo files. Use a single file with --path or use --query instead."
@@ -551,7 +556,7 @@ pub fn remove_tags(mut args: Vec<String>, targets: &[TodoTarget], json_mode: boo
     }
 }
 
-pub fn edit_task(args: Vec<String>, targets: &[TodoTarget], json_mode: bool) {
+pub fn edit_task(mut args: Vec<String>, targets: &[TodoTarget], json_mode: bool) {
     if targets.is_empty() {
         if json_mode {
             eprintln!("Error: No todo files found.");
@@ -568,6 +573,10 @@ pub fn edit_task(args: Vec<String>, targets: &[TodoTarget], json_mode: bool) {
         return;
     }
 
+    let overwrite = find_arg_and_remove(&mut args, "-o", "--overwrite").is_some();
+    let rewrite = find_arg_and_remove(&mut args, "-r", "--rewrite").is_some();
+    reject_unknown_flags(&args[2..], "edit");
+
     let path = &targets[0].path;
     let pipe = get_piped();
     if args.len() < 3 && pipe.is_none() {
@@ -581,7 +590,6 @@ pub fn edit_task(args: Vec<String>, targets: &[TodoTarget], json_mode: bool) {
         );
         return;
     }
-    let overwrite = args.iter().any(|arg| arg == "--overwrite" || arg == "-o");
     let task_number: usize = match args.get(2).and_then(|s| s.parse().ok()) {
         Some(num) => num,
         None => {
@@ -668,7 +676,6 @@ pub fn edit_task(args: Vec<String>, targets: &[TodoTarget], json_mode: bool) {
     }
 
     // get input
-    let rewrite = args.iter().any(|arg| arg == "--rewrite" || arg == "-r");
     let mut rl = match DefaultEditor::new() {
         Err(e) => {
             eprintln!("Failed to load history: {}", e);
@@ -717,6 +724,7 @@ pub fn attach_files(mut args: Vec<String>, targets: &[TodoTarget], json_mode: bo
 
     if has_query {
         let query = config_query(&mut args);
+        reject_unknown_flags(&args[2..], "attach");
         let file_args: Vec<String> = args[2..]
             .iter()
             .filter(|a| !a.starts_with('-'))
@@ -804,6 +812,7 @@ pub fn attach_files(mut args: Vec<String>, targets: &[TodoTarget], json_mode: bo
         return;
     }
 
+    reject_unknown_flags(&args[2..], "attach");
     if targets.len() > 1 {
         eprintln!(
             "Error: Cannot use task indices across multiple todo files. Use a single file with --path or use --query instead."
@@ -907,6 +916,7 @@ pub fn detach_files(mut args: Vec<String>, targets: &[TodoTarget], json_mode: bo
 
     if has_query {
         let query = config_query(&mut args);
+        reject_unknown_flags(&args[2..], "detach");
         let file_args: Vec<String> = args[2..]
             .iter()
             .filter(|a| !a.starts_with('-'))
@@ -988,6 +998,7 @@ pub fn detach_files(mut args: Vec<String>, targets: &[TodoTarget], json_mode: bo
         return;
     }
 
+    reject_unknown_flags(&args[2..], "detach");
     if targets.len() > 1 {
         eprintln!(
             "Error: Cannot use task indices across multiple todo files. Use a single file with --path or use --query instead."
@@ -1087,14 +1098,15 @@ pub fn complete_task(mut args: Vec<String>, targets: &[TodoTarget], mark: bool, 
         return;
     }
 
+    let cmd_name = if mark { "complete" } else { "undo" };
     if args.len() < 3 {
         if json_mode {
             eprintln!("Error: No task number provided.");
             std::process::exit(1);
         }
         println!(
-            "No task number provided.\nTry '{} help complete' for more details.",
-            CMD_NAME
+            "No task number provided.\nTry '{} help {}' for more details.",
+            CMD_NAME, cmd_name
         );
         return;
     }
@@ -1107,6 +1119,7 @@ pub fn complete_task(mut args: Vec<String>, targets: &[TodoTarget], mark: bool, 
     } else {
         QueryConfig::DEFAULT
     };
+    reject_unknown_flags(&args, cmd_name);
 
     let loose_indices: Vec<usize> = args
         .iter()
@@ -1280,6 +1293,7 @@ pub fn delete_task(mut args: Vec<String>, targets: &[TodoTarget], json_mode: boo
     } else {
         QueryConfig::DEFAULT
     };
+    reject_unknown_flags(&args, "delete");
 
     let loose_indices: Vec<usize> = args
         .iter()
